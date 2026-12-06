@@ -5,6 +5,8 @@ import { roomRoutes } from './roomRoutes.js';
 import { availabilityRoutes } from './availabilityRoutes.js';
 import { reservationRoutes } from './reservationRoutes.js';
 import { staffRoutes } from './staffRoutes.js';
+import { pushRoutes } from './pushRoutes.js';
+import { messageRoutes } from './messageRoutes.js';
 
 const router = Router();
 
@@ -25,6 +27,12 @@ router.use('/reservations', reservationRoutes);
 
 // Staff front desk & operations dashboard endpoints
 router.use('/staff', staffRoutes);
+
+// Web Push notification endpoints
+router.use('/push', pushRoutes);
+
+// Guest <-> Front Desk messaging endpoints
+router.use('/messages', messageRoutes);
 
 export const apiRouter = router;
 

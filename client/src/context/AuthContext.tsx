@@ -1,6 +1,10 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { User, AuthResponse } from '../types/index.js';
 import { api } from '../services/api.js';
+import {
+  disablePushNotifications,
+  syncExistingPushSubscription,
+} from '../utils/pushNotifications.js';
 
 interface AuthContextType {
   user: User | null;
@@ -30,6 +34,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const res = await api.get<{ success: boolean; user: User }>('/auth/me');
         if (res.user) {
           setUser(res.user);
+          void syncExistingPushSubscription().catch(() => {});
         } else {
           localStorage.removeItem('token');
           setToken(null);
@@ -53,6 +58,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('token', res.token);
     setToken(res.token);
     setUser(res.user);
+    void syncExistingPushSubscription().catch(() => {});
     return res.user;
   };
 
@@ -64,13 +70,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('token', res.token);
     setToken(res.token);
     setUser(res.user);
+    void syncExistingPushSubscription().catch(() => {});
     return res.user;
   };
 
   const logout = () => {
+    const currentToken = localStorage.getItem('token');
     localStorage.removeItem('token');
     setToken(null);
     setUser(null);
+    if (currentToken) {
+      void disablePushNotifications(currentToken).catch(() => {});
+    }
   };
 
   return (

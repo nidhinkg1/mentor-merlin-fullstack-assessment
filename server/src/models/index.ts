@@ -1,4 +1,8 @@
 export { User } from './User.js';
 export { RoomType } from './RoomType.js';
 export { Reservation } from './Reservation.js';
+export { PushSubscription } from './PushSubscription.js';
+export { Conversation } from './Conversation.js';
+export { Message } from './Message.js';
+
 

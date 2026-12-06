@@ -1,6 +1,8 @@
+import http from 'http';
 import { createApp } from './app.js';
 import { config } from './config/env.js';
 import { connectDatabase } from './config/db.js';
+import { closeSocketServer, initSocketServer } from './socket/socketServer.js';
 import mongoose from 'mongoose';
 
 const startServer = async (): Promise<void> => {
@@ -8,11 +10,13 @@ const startServer = async (): Promise<void> => {
     // 1. Connect to Database
     await connectDatabase();
 
-    // 2. Initialize Express Application
+    // 2. Initialize Express Application & HTTP/Socket.IO Server
     const app = createApp();
+    const httpServer = http.createServer(app);
+    initSocketServer(httpServer);
 
     // 3. Start Listening
-    const server = app.listen(config.port, () => {
+    const server = httpServer.listen(config.port, () => {
       console.log(`[Server] Mentor Merlin API running on http://localhost:${config.port}`);
       console.log(`[Server] Health check available at http://localhost:${config.port}/api/health`);
       console.log(`[Server] Environment: ${config.nodeEnv}`);
@@ -21,6 +25,7 @@ const startServer = async (): Promise<void> => {
     // 4. Graceful Shutdown
     const handleShutdown = async (signal: string) => {
       console.log(`\n[Server] Received ${signal}. Initiating graceful shutdown...`);
+      await closeSocketServer();
       server.close(async () => {
         console.log('[Server] HTTP server closed.');
         try {

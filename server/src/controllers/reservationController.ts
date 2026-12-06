@@ -5,6 +5,8 @@ import { searchAvailableRooms } from '../services/availabilityService.js';
 import { createReservationTransaction } from '../services/bookingService.js';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/AppError.js';
 import { ReservationStatus, RESERVATION_STATUSES } from '../types/reservation.types.js';
+import { sendPushToRoles, sendPushToUser } from '../services/pushService.js';
+import { emitToStaff, emitToUser } from '../socket/socketServer.js';
 
 const ALLOWED_STATUS_TRANSITIONS: Record<ReservationStatus, readonly ReservationStatus[]> = {
   Pending: ['Confirmed', 'Cancelled'],
@@ -62,6 +64,36 @@ export const createReservation = async (
       guestCount,
       roomCount,
       specialRequests,
+    });
+
+    emitToUser(req.user.id, 'notification:new', {
+      title: 'Reservation Confirmed',
+      body: `Your booking ${reservation.reservationReference} is confirmed.`,
+      url: '/my-reservations',
+      type: 'reservation',
+    });
+    emitToStaff('notification:new', {
+      title: 'New Reservation Received',
+      body: `${req.user.name} booked ${reservation.roomCount} room(s) (${reservation.reservationReference}).`,
+      url: '/staff/dashboard',
+      type: 'reservation',
+    });
+
+    void Promise.all([
+      sendPushToUser(req.user.id, {
+        title: 'Reservation Confirmed',
+        body: `Your booking ${reservation.reservationReference} is confirmed.`,
+        url: '/my-reservations',
+        tag: `reservation-${reservation.reservationReference}`,
+      }),
+      sendPushToRoles(['staff', 'admin'], {
+        title: 'New Reservation Received',
+        body: `${req.user.name} booked ${reservation.roomCount} room(s) (${reservation.reservationReference}).`,
+        url: '/staff/dashboard',
+        tag: `staff-booking-${reservation.reservationReference}`,
+      }),
+    ]).catch((err) => {
+      console.warn('[Push] Failed to dispatch booking notifications:', err);
     });
 
     res.status(201).json({
@@ -198,6 +230,36 @@ export const cancelReservation = async (
     reservation.status = 'Cancelled';
     await reservation.save();
 
+    emitToUser(reservation.guestId.toString(), 'notification:new', {
+      title: 'Reservation Cancelled',
+      body: `Reservation ${reservation.reservationReference} has been cancelled.`,
+      url: '/my-reservations',
+      type: 'reservation',
+    });
+    emitToStaff('notification:new', {
+      title: 'Reservation Cancelled',
+      body: `Reservation ${reservation.reservationReference} was cancelled and inventory released.`,
+      url: '/staff/dashboard',
+      type: 'reservation',
+    });
+
+    void Promise.all([
+      sendPushToUser(reservation.guestId, {
+        title: 'Reservation Cancelled',
+        body: `Reservation ${reservation.reservationReference} has been cancelled.`,
+        url: '/my-reservations',
+        tag: `reservation-${reservation.reservationReference}`,
+      }),
+      sendPushToRoles(['staff', 'admin'], {
+        title: 'Reservation Cancelled',
+        body: `Reservation ${reservation.reservationReference} was cancelled and inventory released.`,
+        url: '/staff/dashboard',
+        tag: `staff-cancel-${reservation.reservationReference}`,
+      }),
+    ]).catch((err) => {
+      console.warn('[Push] Failed to dispatch cancellation notifications:', err);
+    });
+
     res.status(200).json({
       success: true,
       message: 'Reservation cancelled successfully; inventory has been released',
@@ -239,6 +301,22 @@ export const updateReservationStatus = async (
 
     reservation.status = targetStatus;
     await reservation.save();
+
+    emitToUser(reservation.guestId.toString(), 'notification:new', {
+      title: `Reservation ${targetStatus}`,
+      body: `Your reservation ${reservation.reservationReference} is now ${targetStatus}.`,
+      url: '/my-reservations',
+      type: 'reservation',
+    });
+
+    void sendPushToUser(reservation.guestId, {
+      title: `Reservation ${targetStatus}`,
+      body: `Your reservation ${reservation.reservationReference} is now ${targetStatus}.`,
+      url: '/my-reservations',
+      tag: `reservation-${reservation.reservationReference}`,
+    }).catch((err) => {
+      console.warn('[Push] Failed to dispatch status notification:', err);
+    });
 
     res.status(200).json({
       success: true,

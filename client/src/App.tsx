@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.js';
+import { SocketProvider } from './context/SocketContext.js';
 import { Navbar } from './components/common/Navbar.js';
 import { LoginPage } from './pages/auth/LoginPage.js';
 import { RegisterPage } from './pages/auth/RegisterPage.js';
@@ -8,6 +9,7 @@ import { RoomDiscoveryPage } from './pages/guest/RoomDiscoveryPage.js';
 import { MyReservationsPage } from './pages/guest/MyReservationsPage.js';
 import { StaffDashboardPage } from './pages/staff/StaffDashboardPage.js';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage.js';
+import { MessagesPage } from './pages/messages/MessagesPage.js';
 import { LoadingSpinner } from './components/common/Feedback.js';
 
 // Route guard requiring authenticated admin
@@ -164,49 +166,59 @@ export const App: React.FC = () => {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Navbar />
-        <Routes>
-          {/* 1. Guest-Facing Experience (Agoda-Inspired) */}
-          <Route path="/" element={<RoomDiscoveryPage />} />
-          <Route path="/rooms" element={<RoomDiscoveryPage />} />
-          <Route
-            path="/my-reservations"
-            element={
-              <GuestRoute>
-                <MyReservationsPage />
-              </GuestRoute>
-            }
-          />
+        <SocketProvider>
+          <Navbar />
+          <Routes>
+            {/* 1. Guest-Facing Experience (Agoda-Inspired) */}
+            <Route path="/" element={<RoomDiscoveryPage />} />
+            <Route path="/rooms" element={<RoomDiscoveryPage />} />
+            <Route
+              path="/my-reservations"
+              element={
+                <GuestRoute>
+                  <MyReservationsPage />
+                </GuestRoute>
+              }
+            />
+            <Route
+              path="/messages"
+              element={
+                <GuestRoute>
+                  <MessagesPage />
+                </GuestRoute>
+              }
+            />
 
-          {/* Authentication Pages */}
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+            {/* Authentication Pages */}
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
 
-          {/* 2. Staff-Facing Experience (Front Desk Operations) */}
-          <Route
-            path="/staff/dashboard"
-            element={
-              <StaffRoute>
-                <StaffDashboardPage />
-              </StaffRoute>
-            }
-          />
-          <Route path="/staff" element={<Navigate to="/staff/dashboard" replace />} />
+            {/* 2. Staff-Facing Experience (Front Desk Operations) */}
+            <Route
+              path="/staff/dashboard"
+              element={
+                <StaffRoute>
+                  <StaffDashboardPage />
+                </StaffRoute>
+              }
+            />
+            <Route path="/staff" element={<Navigate to="/staff/dashboard" replace />} />
 
-          {/* 3. Admin-Facing Experience (Executive Administration) */}
-          <Route
-            path="/admin/dashboard"
-            element={
-              <AdminRoute>
-                <AdminDashboardPage />
-              </AdminRoute>
-            }
-          />
-          <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+            {/* 3. Admin-Facing Experience (Executive Administration) */}
+            <Route
+              path="/admin/dashboard"
+              element={
+                <AdminRoute>
+                  <AdminDashboardPage />
+                </AdminRoute>
+              }
+            />
+            <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
 
-          {/* Catch-all fallback */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            {/* Catch-all fallback */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </SocketProvider>
       </AuthProvider>
     </BrowserRouter>
   );

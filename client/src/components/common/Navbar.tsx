@@ -1,12 +1,67 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.js';
+import { useSocket } from '../../context/SocketContext.js';
+import {
+  disablePushNotifications,
+  enablePushNotifications,
+  getCurrentPushSubscription,
+  isPushSupported,
+} from '../../utils/pushNotifications.js';
 
 export const Navbar: React.FC = () => {
   const { user, logout } = useAuth();
+  const { unreadMessages } = useSocket();
   const navigate = useNavigate();
   const location = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [pushSupported] = useState(() => isPushSupported());
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatusMsg, setPushStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const checkSubscription = async () => {
+      if (!user || !pushSupported) {
+        if (active) setPushEnabled(false);
+        return;
+      }
+      try {
+        const sub = await getCurrentPushSubscription();
+        if (active) {
+          setPushEnabled(Boolean(sub));
+        }
+      } catch {
+        if (active) setPushEnabled(false);
+      }
+    };
+    void checkSubscription();
+    return () => {
+      active = false;
+    };
+  }, [user, pushSupported]);
+
+  const handleTogglePush = async () => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushStatusMsg(null);
+    try {
+      if (pushEnabled) {
+        await disablePushNotifications();
+        setPushEnabled(false);
+      } else {
+        await enablePushNotifications();
+        setPushEnabled(true);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to update push notifications';
+      setPushStatusMsg(msg);
+      window.alert(msg);
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const handleLogout = () => {
     setIsMobileOpen(false);
@@ -153,6 +208,42 @@ export const Navbar: React.FC = () => {
                 Administration Console
               </Link>
             )}
+
+            {user && (
+              <Link
+                to="/messages"
+                style={{
+                  color: isActive('/messages') ? '#294C3A' : '#737873',
+                  backgroundColor: isActive('/messages') ? '#f0f4f1' : 'transparent',
+                  textDecoration: 'none',
+                  fontSize: '0.875rem',
+                  fontWeight: 600,
+                  padding: '7px 14px',
+                  borderRadius: '6px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <span>Messages</span>
+                {unreadMessages > 0 && (
+                  <span
+                    style={{
+                      backgroundColor: '#294C3A',
+                      color: '#FFFFFF',
+                      borderRadius: '999px',
+                      fontSize: '0.6875rem',
+                      fontWeight: 700,
+                      padding: '1px 6px',
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {unreadMessages}
+                  </span>
+                )}
+              </Link>
+            )}
           </nav>
         </div>
 
@@ -172,6 +263,31 @@ export const Navbar: React.FC = () => {
 
           {user ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              {pushSupported && (
+                <button
+                  type="button"
+                  onClick={handleTogglePush}
+                  disabled={pushBusy}
+                  title={pushStatusMsg || (pushEnabled ? 'Click to disable browser push notifications' : 'Click to enable browser push notifications')}
+                  style={{
+                    backgroundColor: pushEnabled ? '#f0f4f1' : '#FFFFFF',
+                    color: pushEnabled ? '#294C3A' : '#737873',
+                    border: `1px solid ${pushEnabled ? '#c8d8ce' : '#E7E6E0'}`,
+                    padding: '6px 11px',
+                    borderRadius: '6px',
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    cursor: pushBusy ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <span aria-hidden="true">{pushEnabled ? '🔔' : '🔕'}</span>
+                  <span>{pushBusy ? 'Working...' : pushEnabled ? 'Alerts On' : 'Enable Alerts'}</span>
+                </button>
+              )}
               <div style={{ textAlign: 'right', fontSize: '0.8125rem' }}>
                 <div style={{ fontWeight: 700, color: '#292D2B' }}>{user.name}</div>
                 <div>
@@ -437,27 +553,83 @@ export const Navbar: React.FC = () => {
               Administration Console
             </Link>
           )}
+
+          {user && (
+            <Link
+              to="/messages"
+              onClick={closeMobile}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '12px 14px',
+                borderRadius: '6px',
+                fontWeight: 600,
+                fontSize: '0.9375rem',
+                color: isActive('/messages') ? '#294C3A' : '#292D2B',
+                backgroundColor: isActive('/messages') ? '#f0f4f1' : 'transparent',
+              }}
+            >
+              <span>Messages</span>
+              {unreadMessages > 0 && (
+                <span
+                  style={{
+                    backgroundColor: '#294C3A',
+                    color: '#FFFFFF',
+                    borderRadius: '999px',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    padding: '1px 8px',
+                  }}
+                >
+                  {unreadMessages}
+                </span>
+              )}
+            </Link>
+          )}
         </div>
 
         {/* Drawer Bottom Actions */}
         <div style={{ padding: '16px 20px', borderTop: '1px solid #E7E6E0', backgroundColor: '#F8F7F3' }}>
           {user ? (
-            <button
-              onClick={handleLogout}
-              style={{
-                width: '100%',
-                padding: '12px',
-                backgroundColor: '#FFFFFF',
-                color: '#991b1b',
-                border: '1px solid #fecaca',
-                borderRadius: '6px',
-                fontWeight: 700,
-                fontSize: '0.875rem',
-                cursor: 'pointer',
-              }}
-            >
-              Sign Out
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {pushSupported && (
+                <button
+                  type="button"
+                  onClick={handleTogglePush}
+                  disabled={pushBusy}
+                  style={{
+                    width: '100%',
+                    padding: '10px',
+                    backgroundColor: pushEnabled ? '#f0f4f1' : '#FFFFFF',
+                    color: pushEnabled ? '#294C3A' : '#292D2B',
+                    border: `1px solid ${pushEnabled ? '#c8d8ce' : '#E7E6E0'}`,
+                    borderRadius: '6px',
+                    fontWeight: 600,
+                    fontSize: '0.8125rem',
+                    cursor: pushBusy ? 'wait' : 'pointer',
+                  }}
+                >
+                  {pushEnabled ? '🔔 Alerts On' : '🔕 Enable Alerts'}
+                </button>
+              )}
+              <button
+                onClick={handleLogout}
+                style={{
+                  width: '100%',
+                  padding: '12px',
+                  backgroundColor: '#FFFFFF',
+                  color: '#991b1b',
+                  border: '1px solid #fecaca',
+                  borderRadius: '6px',
+                  fontWeight: 700,
+                  fontSize: '0.875rem',
+                  cursor: 'pointer',
+                }}
+              >
+                Sign Out
+              </button>
+            </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <Link

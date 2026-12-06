@@ -10,6 +10,9 @@ export interface AppConfig {
   clientOrigin: string;
   jwtSecret: string;
   jwtExpiresIn: string;
+  vapidPublicKey: string;
+  vapidPrivateKey: string;
+  vapidSubject: string;
 }
 
 export const validateConfig = (cfg: AppConfig): void => {
@@ -55,6 +58,9 @@ const resolveConfig = (): AppConfig => {
     clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
     jwtSecret,
     jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+    vapidPublicKey: (process.env.VAPID_PUBLIC_KEY || '').trim(),
+    vapidPrivateKey: (process.env.VAPID_PRIVATE_KEY || '').trim(),
+    vapidSubject: (process.env.VAPID_SUBJECT || 'mailto:admin@hotel.com').trim(),
   };
 
   validateConfig(cfg);
