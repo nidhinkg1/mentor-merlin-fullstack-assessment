@@ -375,14 +375,15 @@ export const PromoOfferModal: React.FC<PromoOfferModalProps> = ({
 };
 
 /**
- * Triggers PromoOfferModal 55s after login (without overlapping active modals)
- * and listens for manual 'mm:open-promo-modal' events from the Navbar button.
+ * Automatically opens PromoOfferModal right after every login (once closed,
+ * stays closed for that session until logout/next login) and supports manual
+ * 'mm:open-promo-modal' clicks from the Navbar "Offers" button anytime.
  */
 export const GuestPromoWatcher: React.FC = () => {
   const { user, token } = useAuth();
   const { pathname } = useLocation();
   const [promos, setPromos] = useState<PromoCodeItem[]>([]);
-  const [timerElapsed, setTimerElapsed] = useState(false);
+  const [readyToOpen, setReadyToOpen] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
   const loadPromos = useCallback(async () => {
@@ -396,68 +397,50 @@ export const GuestPromoWatcher: React.FC = () => {
     }
   }, []);
 
-  // Track per-login 55s start time (survives tab throttling & reloads; resets on every logout/login)
+  // Trigger automatically shortly after every login / fresh session; clear on logout
   useEffect(() => {
     setIsOpen(false);
-    setTimerElapsed(false);
+    setReadyToOpen(false);
 
     if (!user || !token) {
-      sessionStorage.removeItem('mm_promo_token');
-      sessionStorage.removeItem('mm_promo_login_at');
+      sessionStorage.removeItem('mm_promo_shown_token');
       return undefined;
     }
 
     let active = true;
     void loadPromos();
 
-    if (sessionStorage.getItem('mm_promo_token') !== token) {
-      sessionStorage.setItem('mm_promo_token', token);
-      sessionStorage.setItem('mm_promo_login_at', String(Date.now()));
+    if (sessionStorage.getItem('mm_promo_shown_token') === token) {
+      return () => {
+        active = false;
+      };
     }
 
-    const startedAt = Number(sessionStorage.getItem('mm_promo_login_at')) || Date.now();
-    const PROMO_DELAY_MS = 55000;
-
-    const checkElapsed = () => {
-      if (!active) return false;
-      if (Date.now() - startedAt >= PROMO_DELAY_MS) {
-        setTimerElapsed(true);
-        return true;
-      }
-      return false;
-    };
-
-    const remaining = Math.max(0, PROMO_DELAY_MS - (Date.now() - startedAt));
     const timerId = window.setTimeout(() => {
-      checkElapsed();
-    }, remaining);
-
-    const onVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible') {
-        checkElapsed();
-      }
-    };
-    window.addEventListener('focus', onVisibilityOrFocus);
-    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+      if (active) setReadyToOpen(true);
+    }, 800);
 
     return () => {
       active = false;
       window.clearTimeout(timerId);
-      window.removeEventListener('focus', onVisibilityOrFocus);
-      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
     };
   }, [user?.id, token, loadPromos]);
 
-  // Open after 55s on any non-auth page, deferring politely if another modal is open
+  // Open automatically once per login on non-auth pages, deferring if another modal is open
   useEffect(() => {
-    if (!timerElapsed || !user || promos.length === 0) return undefined;
+    if (!readyToOpen || !user || !token || promos.length === 0) return undefined;
     const isAuthRoute = pathname === '/login' || pathname === '/register';
     if (isAuthRoute) return undefined;
 
     const tryOpen = () => {
+      if (sessionStorage.getItem('mm_promo_shown_token') === token) {
+        setReadyToOpen(false);
+        return true;
+      }
       if (document.querySelector('[data-active-modal="true"]')) return false;
+      sessionStorage.setItem('mm_promo_shown_token', token);
       setIsOpen(true);
-      setTimerElapsed(false);
+      setReadyToOpen(false);
       return true;
     };
 
@@ -465,9 +448,9 @@ export const GuestPromoWatcher: React.FC = () => {
 
     const retryId = window.setInterval(() => {
       if (tryOpen()) window.clearInterval(retryId);
-    }, 1000);
+    }, 600);
     return () => window.clearInterval(retryId);
-  }, [timerElapsed, user, promos.length, pathname]);
+  }, [readyToOpen, user, token, promos.length, pathname]);
 
   // Allow instant on-demand trigger from Navbar "Offers" button
   useEffect(() => {
