@@ -151,6 +151,26 @@ export const Navbar: React.FC = () => {
               </Link>
             )}
 
+            {(!user || user.role === 'guest') && (
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('mm:open-promo-modal'))}
+                style={{
+                  color: '#B18A52',
+                  backgroundColor: '#faf5ed',
+                  border: '1px solid #e8dbc5',
+                  fontSize: '0.8125rem',
+                  fontWeight: 700,
+                  padding: '6px 12px',
+                  borderRadius: '999px',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                ★ Offers
+              </button>
+            )}
+
             {user && user.role === 'guest' && (
               <Link
                 to="/my-reservations"
@@ -498,6 +518,30 @@ export const Navbar: React.FC = () => {
             >
               Explore Stays
             </Link>
+          )}
+
+          {(!user || user.role === 'guest') && (
+            <button
+              type="button"
+              onClick={() => {
+                closeMobile();
+                window.dispatchEvent(new CustomEvent('mm:open-promo-modal'));
+              }}
+              style={{
+                display: 'block',
+                textAlign: 'left',
+                padding: '12px 14px',
+                borderRadius: '6px',
+                border: '1px solid #e8dbc5',
+                backgroundColor: '#faf5ed',
+                fontWeight: 700,
+                fontSize: '0.9375rem',
+                color: '#B18A52',
+                cursor: 'pointer',
+              }}
+            >
+              ★ Offers & Promo Codes
+            </button>
           )}
 
           {user && user.role === 'guest' && (

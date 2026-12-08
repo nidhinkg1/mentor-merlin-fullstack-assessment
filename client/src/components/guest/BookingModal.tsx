@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import type { RoomType, Reservation, PromoValidationResult } from '../../types/index.js';
+import type { RoomType, Reservation, PromoValidationResult, PromoCodeItem } from '../../types/index.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { useSmoothScroll } from '../../context/SmoothScrollContext.js';
 import { api, ApiError } from '../../services/api.js';
@@ -44,6 +44,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [specialRequests, setSpecialRequests] = useState<string>('');
   const [promoInput, setPromoInput] = useState<string>(initialPromoCode);
   const [appliedPromo, setAppliedPromo] = useState<PromoValidationResult | null>(null);
+  const [quickPromos, setQuickPromos] = useState<PromoCodeItem[]>([]);
   const [promoLoading, setPromoLoading] = useState<boolean>(false);
   const [promoError, setPromoError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -55,6 +56,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setPromoInput(initialPromoCode);
       setAppliedPromo(null);
       setPromoError(null);
+      void api
+        .get<{ success: boolean; data: PromoCodeItem[] }>('/promos/active')
+        .then((res) => setQuickPromos(res.data || []))
+        .catch(() => undefined);
     }
   }, [isOpen, room?._id, initialPromoCode]);
 
@@ -89,8 +94,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const estimatedSubtotal = Math.round(room.pricePerNight * nights * roomCount * 100) / 100;
   const estimatedTotal = appliedPromo ? appliedPromo.finalTotal : estimatedSubtotal;
 
-  const handleApplyPromo = async () => {
-    const trimmed = promoInput.trim().toUpperCase();
+  const validateAndApplyPromo = async (rawCode: string) => {
+    const trimmed = rawCode.trim().toUpperCase();
     if (!trimmed) {
       setPromoError('Enter a promo or VIP code first.');
       return;
@@ -112,6 +117,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     } finally {
       setPromoLoading(false);
     }
+  };
+
+  const handleApplyPromo = async () => {
+    await validateAndApplyPromo(promoInput);
   };
 
   const handleRemovePromo = () => {
@@ -211,6 +220,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         ref={modalRef}
         className="modal-container"
         data-lenis-prevent
+        data-active-modal="true"
         style={{
           boxShadow: '0 20px 25px -5px rgba(41, 45, 43, 0.15)',
         }}
@@ -608,6 +618,30 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 {appliedPromo && (
                   <div style={{ color: '#166534', fontSize: '0.75rem', fontWeight: 700, marginTop: '5px' }}>
                     ✓ {appliedPromo.code} applied — you save ${appliedPromo.discountAmount}!
+                  </div>
+                )}
+                {!appliedPromo && quickPromos.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.7rem', color: '#737873', fontWeight: 600 }}>Available offers:</span>
+                    {quickPromos.map((qp) => (
+                      <button
+                        key={qp._id}
+                        type="button"
+                        onClick={() => void validateAndApplyPromo(qp.code)}
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: '999px',
+                          border: '1px solid #e8dbc5',
+                          backgroundColor: '#faf5ed',
+                          color: '#294C3A',
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {qp.code} ({qp.discountType === 'percentage' ? `${qp.discountValue}%` : `$${qp.discountValue}`} off)
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>

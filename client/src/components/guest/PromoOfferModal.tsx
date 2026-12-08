@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import type { PromoCodeItem } from '../../types/index.js';
@@ -22,6 +22,13 @@ export const PromoOfferModal: React.FC<PromoOfferModalProps> = ({
   onClose,
 }) => {
   const { stopScroll, startScroll } = useSmoothScroll();
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveIndex(0);
+    }
+  }, [isOpen, promos.length]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -36,21 +43,23 @@ export const PromoOfferModal: React.FC<PromoOfferModalProps> = ({
     };
   }, [isOpen, onClose, stopScroll, startScroll]);
 
+  const currentPromo = promos[activeIndex] || promos[0];
+
   return (
     <AnimatePresence>
-      {isOpen && promos.length > 0 && (
+      {isOpen && currentPromo && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.22 }}
+          transition={{ duration: 0.24 }}
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
           style={{
             position: 'fixed',
             inset: 0,
-            backgroundColor: 'rgba(41, 45, 43, 0.72)',
+            backgroundColor: 'rgba(18, 28, 24, 0.72)',
             backdropFilter: 'blur(4px)',
             zIndex: 1100,
             display: 'flex',
@@ -59,223 +68,304 @@ export const PromoOfferModal: React.FC<PromoOfferModalProps> = ({
             padding: '16px',
           }}
         >
+          {/* Poster Card */}
           <motion.div
             data-lenis-prevent
-            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            initial={{ opacity: 0, y: 22, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.97 }}
-            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0, y: 14, scale: 0.96 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '14px',
-              maxWidth: '520px',
               width: '100%',
-              maxHeight: '90vh',
-              overflow: 'hidden',
-              display: 'flex',
-              flexDirection: 'column',
-              boxShadow: '0 24px 48px rgba(0, 0, 0, 0.24)',
-              border: '1px solid #E7E6E0',
+              maxWidth: '410px',
+              maxHeight: '92vh',
+              overflowY: 'auto',
+              borderRadius: '14px',
+              backgroundColor: '#154736',
+              color: '#FFFFFF',
+              border: '4px solid #f0cba8',
+              boxShadow: '0 26px 60px rgba(0, 0, 0, 0.42)',
+              position: 'relative',
+              textAlign: 'center',
+              fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
             }}
           >
-            {/* Agoda-Inspired Deep Forest Green & Gold Header */}
-            <div
+            {/* Subtle Close Button */}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close festive offer modal"
               style={{
-                background: 'linear-gradient(135deg, #294C3A 0%, #1f3a2c 65%, #2f5743 100%)',
+                position: 'absolute',
+                top: '12px',
+                right: '12px',
+                width: '28px',
+                height: '28px',
+                borderRadius: '999px',
+                border: '1px solid rgba(255,255,255,0.28)',
+                backgroundColor: 'rgba(0,0,0,0.2)',
                 color: '#FFFFFF',
-                padding: '22px 24px 20px',
-                position: 'relative',
+                fontSize: '1rem',
+                lineHeight: 1,
+                cursor: 'pointer',
+                zIndex: 4,
               }}
             >
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close offers modal"
+              ×
+            </button>
+
+            {/* Top Brand Header */}
+            <div style={{ padding: '18px 20px 12px', borderBottom: '1px solid rgba(240, 203, 168, 0.45)' }}>
+              <div
+                style={{
+                  fontSize: '0.875rem',
+                  fontWeight: 800,
+                  letterSpacing: '0.04em',
+                  color: '#FFFFFF',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <span style={{ color: '#f0cba8' }}>✦</span>
+                <span>Mentor Merlin</span>
+              </div>
+            </div>
+
+            {/* Hero Discount Area with Decorative Ornaments */}
+            <div style={{ padding: '22px 24px 10px', position: 'relative', overflow: 'hidden' }}>
+              {/* Minimalist Floating Ornaments (Left & Right) */}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 360 220"
                 style={{
                   position: 'absolute',
-                  top: '14px',
-                  right: '14px',
-                  width: '30px',
-                  height: '30px',
-                  borderRadius: '999px',
-                  border: '1px solid rgba(255,255,255,0.28)',
-                  backgroundColor: 'rgba(255,255,255,0.12)',
-                  color: '#FFFFFF',
-                  fontSize: '1.1rem',
-                  lineHeight: 1,
-                  cursor: 'pointer',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  pointerEvents: 'none',
+                  opacity: 0.92,
                 }}
               >
-                ×
-              </button>
+                <defs>
+                  <radialGradient id="baubleGrad" cx="35%" cy="30%" r="70%">
+                    <stop offset="0%" stopColor="#ffffff" />
+                    <stop offset="65%" stopColor="#d5ddd8" />
+                    <stop offset="100%" stopColor="#9aa8a0" />
+                  </radialGradient>
+                </defs>
+                {/* Left hanging ornament sphere */}
+                <circle cx="42" cy="108" r="14" fill="url(#baubleGrad)" opacity="0.9" />
+                <rect x="39" y="91" width="6" height="4" rx="1" fill="#d4b37f" />
+                {/* Right cane/accent */}
+                <path
+                  d="M312 88 C312 72, 330 72, 330 86 L325 112"
+                  fill="none"
+                  stroke="#e3eae6"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  opacity="0.88"
+                />
+                {/* Lower-right ornament sphere */}
+                <circle cx="318" cy="158" r="13" fill="url(#baubleGrad)" opacity="0.88" />
+                <rect x="315" y="142" width="6" height="4" rx="1" fill="#d4b37f" />
+                {/* Lower-left cane */}
+                <path
+                  d="M44 198 C44 182, 62 182, 62 196 L57 216"
+                  fill="none"
+                  stroke="#e3eae6"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  opacity="0.82"
+                />
+              </svg>
 
-              <span
-                style={{
-                  display: 'inline-block',
-                  backgroundColor: '#B18A52',
-                  color: '#FFFFFF',
-                  fontSize: '0.6875rem',
-                  fontWeight: 800,
-                  padding: '3px 10px',
-                  borderRadius: '999px',
-                  letterSpacing: '0.07em',
-                  textTransform: 'uppercase',
-                  marginBottom: '10px',
-                }}
-              >
-                ★ Member Deal Unlocked
-              </span>
+              {/* Star + Greeting */}
+              <div style={{ position: 'relative', zIndex: 2 }}>
+                <div style={{ fontSize: '1.1rem', color: '#f3ede2', marginBottom: '6px' }}>★</div>
+                <p style={{ margin: '0 0 12px', fontSize: '0.8125rem', color: '#e5ece8', lineHeight: 1.45 }}>
+                  {guestName ? `Welcome, ${guestName.split(' ')[0]}! ` : ''}
+                  {currentPromo.description || 'Celebrate the season with an exclusive hotel stay offer!'}
+                </p>
 
-              <h2 style={{ margin: 0, fontSize: '1.375rem', fontWeight: 800, letterSpacing: '-0.02em', color: '#FFFFFF' }}>
-                {guestName ? `Welcome back, ${guestName.split(' ')[0]}!` : 'Exclusive Stay Coupons Inside'}
-              </h2>
-              <p style={{ margin: '6px 0 0', fontSize: '0.84rem', color: '#E7E6E0', lineHeight: 1.5 }}>
-                Claim a limited-time coupon below to pre-apply instant savings on your room reservation.
-              </p>
-            </div>
-
-            {/* Perforated Coupon Ticket List */}
-            <div
-              style={{
-                padding: '18px 20px',
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px',
-                backgroundColor: '#F8F7F3',
-              }}
-            >
-              {promos.map((promo) => (
+                {/* Giant Serif Offer Headline */}
                 <div
-                  key={promo._id}
                   style={{
-                    display: 'flex',
-                    alignItems: 'stretch',
-                    backgroundColor: '#FFFFFF',
-                    borderRadius: '10px',
-                    border: '1px solid #e8dbc5',
-                    overflow: 'hidden',
-                    boxShadow: '0 2px 6px rgba(41, 45, 43, 0.05)',
+                    fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif',
+                    fontSize: '3.15rem',
+                    fontWeight: 700,
+                    letterSpacing: '-0.02em',
+                    lineHeight: 1,
+                    color: '#FFFFFF',
+                    margin: '4px 0 8px',
                   }}
                 >
-                  {/* Left Ticket Stub */}
-                  <div
-                    style={{
-                      width: '108px',
-                      flexShrink: 0,
-                      background: 'linear-gradient(180deg, #faf5ed 0%, #f3e7d3 100%)',
-                      borderRight: '2px dashed #d8c29d',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      padding: '12px 8px',
-                      textAlign: 'center',
-                    }}
-                  >
-                    <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#294C3A', lineHeight: 1.1 }}>
-                      {promo.discountType === 'percentage' ? `${promo.discountValue}%` : `$${promo.discountValue}`}
-                    </div>
-                    <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#B18A52', textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: '2px' }}>
-                      OFF STAY
-                    </div>
-                  </div>
-
-                  {/* Right Coupon Details & Claim Button */}
-                  <div
-                    style={{
-                      flex: 1,
-                      padding: '12px 14px',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '12px',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <div style={{ minWidth: '160px', flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <span
-                          style={{
-                            fontFamily: 'monospace',
-                            fontWeight: 800,
-                            fontSize: '0.9rem',
-                            color: '#294C3A',
-                            backgroundColor: '#f0f4f1',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                          }}
-                        >
-                          {promo.code}
-                        </span>
-                        {promo.minNights > 1 && (
-                          <span style={{ fontSize: '0.7rem', color: '#737873', fontWeight: 600 }}>
-                            Min {promo.minNights} nights
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ fontSize: '0.8125rem', color: '#292D2B', fontWeight: 600, marginTop: '5px', lineHeight: 1.35 }}>
-                        {promo.description || 'Special seasonal accommodation discount'}
-                      </div>
-                      {promo.validUntil && (
-                        <div style={{ fontSize: '0.7rem', color: '#737873', marginTop: '3px' }}>
-                          Valid until {new Date(promo.validUntil).toLocaleDateString()}
-                        </div>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onClaim(promo.code)}
-                      style={{
-                        padding: '8px 14px',
-                        borderRadius: '6px',
-                        border: 'none',
-                        backgroundColor: '#294C3A',
-                        color: '#FFFFFF',
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      Claim & Apply
-                    </button>
-                  </div>
+                  {currentPromo.discountType === 'percentage'
+                    ? `-${currentPromo.discountValue}% OFF`
+                    : `-$${currentPromo.discountValue} OFF`}
                 </div>
-              ))}
+
+                <div
+                  style={{
+                    fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif',
+                    fontSize: '0.95rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.07em',
+                    textTransform: 'uppercase',
+                    color: '#FFFFFF',
+                    marginBottom: '22px',
+                  }}
+                >
+                  {currentPromo.minNights > 1
+                    ? `STAYS OF ${currentPromo.minNights}+ NIGHTS`
+                    : 'ALL LUXURY ROOMS & SUITES'}
+                </div>
+
+                <div
+                  style={{
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
+                    letterSpacing: '0.12em',
+                    textTransform: 'uppercase',
+                    color: '#dce5df',
+                    marginBottom: '6px',
+                  }}
+                >
+                  APPLY CODE
+                </div>
+
+                <div style={{ marginBottom: '8px' }}>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif',
+                      fontSize: '2rem',
+                      fontWeight: 700,
+                      letterSpacing: '0.06em',
+                      color: '#FFFFFF',
+                      borderBottom: '2px solid #FFFFFF',
+                      paddingBottom: '3px',
+                      lineHeight: 1.05,
+                    }}
+                  >
+                    {currentPromo.code}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    fontSize: '0.72rem',
+                    fontWeight: 600,
+                    letterSpacing: '0.12em',
+                    textTransform: 'uppercase',
+                    color: '#dce5df',
+                    marginBottom: '12px',
+                  }}
+                >
+                  AT CHECKOUT
+                </div>
+
+                <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#cfe0d6' }}>
+                  {currentPromo.validUntil
+                    ? `Offer valid until ${new Date(currentPromo.validUntil).toLocaleDateString()}`
+                    : currentPromo.minSubtotal > 0
+                    ? `Valid on stays $${currentPromo.minSubtotal}+`
+                    : 'Limited-time member privilege'}
+                </div>
+              </div>
             </div>
 
-            {/* Footer */}
-            <div
+            {/* Minimalist Pine & Podium Vector Backdrop Scene */}
+            <div style={{ width: '100%', lineHeight: 0, marginTop: '4px', overflow: 'hidden' }}>
+              <svg viewBox="0 0 400 72" width="100%" height="66" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="stageFloor" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#1b5944" />
+                    <stop offset="100%" stopColor="#267357" />
+                  </linearGradient>
+                </defs>
+                <rect x="0" y="32" width="400" height="40" fill="url(#stageFloor)" />
+                {/* Left trees */}
+                <polygon points="82,66 96,30 110,66" fill="#0f392b" />
+                <polygon points="104,66 116,38 128,66" fill="#174d3b" />
+                {/* Right featured tree + star */}
+                <polygon points="246,66 268,14 290,66" fill="#0f392b" />
+                <polygon points="251,48 268,14 285,48" fill="#1a5642" />
+                <circle cx="268" cy="12" r="3" fill="#d4b37f" />
+                <polygon points="292,66 306,36 320,66" fill="#144836" />
+                <polygon points="316,66 327,44 338,66" fill="#0f392b" />
+                {/* Center luxury podium + house silhouette */}
+                <path d="M150 64 L150 42 L166 28 L182 42 L182 64 Z" fill="none" stroke="#c89f65" strokeWidth="2.2" />
+                <path d="M157 64 L157 48 L166 40 L175 48 L175 64 Z" fill="none" stroke="#c89f65" strokeWidth="1.6" />
+                <ellipse cx="226" cy="57" rx="46" ry="8" fill="#2e7c5f" />
+                <rect x="180" y="57" width="92" height="9" fill="#19553f" />
+                <ellipse cx="226" cy="66" rx="46" ry="6" fill="#124030" />
+                {/* Gold & emerald ornaments */}
+                <circle cx="70" cy="62" r="3.5" fill="#c89f65" />
+                <circle cx="128" cy="60" r="3" fill="#2e7c5f" />
+                <circle cx="305" cy="62" r="3.5" fill="#c89f65" />
+              </svg>
+            </div>
+
+            {/* Full-Width Coral CTA Bar (Exact Reference Style) */}
+            <button
+              type="button"
+              onClick={() => onClaim(currentPromo.code)}
               style={{
-                padding: '12px 20px',
-                backgroundColor: '#FFFFFF',
-                borderTop: '1px solid #E7E6E0',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '10px',
+                width: '100%',
+                padding: '15px 20px',
+                backgroundColor: '#e57367',
+                color: '#FFFFFF',
+                border: 'none',
+                borderRadius: 0,
+                fontSize: '0.875rem',
+                fontWeight: 800,
+                letterSpacing: '0.1em',
+                textTransform: 'uppercase',
+                cursor: 'pointer',
+                transition: 'background-color 0.15s ease',
               }}
+              onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#d76256')}
+              onMouseOut={(e) => (e.currentTarget.style.backgroundColor = '#e57367')}
             >
-              <span style={{ fontSize: '0.75rem', color: '#737873' }}>
-                Selected coupons auto-fill inside checkout.
-              </span>
-              <button
-                type="button"
-                onClick={onClose}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#737873',
-                  fontSize: '0.8125rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  padding: '4px 8px',
-                }}
-              >
-                Maybe Later
-              </button>
+              GET YOUR OFFER ({currentPromo.code})
+            </button>
+
+            {/* Switcher Tabs if Multiple Active Promos Exist + Footer */}
+            <div style={{ padding: '14px 18px 18px', backgroundColor: '#133e30' }}>
+              {promos.length > 1 && (
+                <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
+                  {promos.map((p, idx) => {
+                    const selected = idx === activeIndex;
+                    return (
+                      <button
+                        key={p._id}
+                        type="button"
+                        onClick={() => setActiveIndex(idx)}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          border: selected ? '1px solid #f0cba8' : '1px solid rgba(255,255,255,0.22)',
+                          backgroundColor: selected ? '#f0cba8' : 'rgba(255,255,255,0.08)',
+                          color: selected ? '#133e30' : '#FFFFFF',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          fontFamily: 'monospace',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {p.code}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div style={{ fontSize: '0.6875rem', color: '#b8cec2', lineHeight: 1.5 }}>
+                Click above to copy & auto-apply <strong style={{ color: '#FFFFFF' }}>{currentPromo.code}</strong> at checkout.
+                <br />
+                Mentor Merlin Luxury Hotel & Resort
+              </div>
             </div>
           </motion.div>
         </motion.div>
@@ -285,8 +375,8 @@ export const PromoOfferModal: React.FC<PromoOfferModalProps> = ({
 };
 
 /**
- * Triggers the Agoda-style PromoOfferModal 55 seconds after a user logs in
- * (or reloads while authenticated), resetting cleanly on every fresh login.
+ * Triggers PromoOfferModal 55s after login (without overlapping active modals)
+ * and listens for manual 'mm:open-promo-modal' events from the Navbar button.
  */
 export const GuestPromoWatcher: React.FC = () => {
   const { user, token } = useAuth();
@@ -295,49 +385,111 @@ export const GuestPromoWatcher: React.FC = () => {
   const [timerElapsed, setTimerElapsed] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
-  // Reset & restart 55s timer every time a user logs in (new token) or mounts
+  const loadPromos = useCallback(async () => {
+    try {
+      const res = await api.get<{ success: boolean; data: PromoCodeItem[] }>('/promos/active');
+      const data = res.data || [];
+      setPromos(data);
+      return data;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  // Track per-login 55s start time (survives tab throttling & reloads; resets on every logout/login)
   useEffect(() => {
     setIsOpen(false);
     setTimerElapsed(false);
 
-    if (!user || !token) return undefined;
+    if (!user || !token) {
+      sessionStorage.removeItem('mm_promo_token');
+      sessionStorage.removeItem('mm_promo_login_at');
+      return undefined;
+    }
 
     let active = true;
-    void api
-      .get<{ success: boolean; data: PromoCodeItem[] }>('/promos/active')
-      .then((res) => {
-        if (active) setPromos(res.data || []);
-      })
-      .catch(() => {
-        // Non-blocking
-      });
+    void loadPromos();
 
+    if (sessionStorage.getItem('mm_promo_token') !== token) {
+      sessionStorage.setItem('mm_promo_token', token);
+      sessionStorage.setItem('mm_promo_login_at', String(Date.now()));
+    }
+
+    const startedAt = Number(sessionStorage.getItem('mm_promo_login_at')) || Date.now();
+    const PROMO_DELAY_MS = 55000;
+
+    const checkElapsed = () => {
+      if (!active) return false;
+      if (Date.now() - startedAt >= PROMO_DELAY_MS) {
+        setTimerElapsed(true);
+        return true;
+      }
+      return false;
+    };
+
+    const remaining = Math.max(0, PROMO_DELAY_MS - (Date.now() - startedAt));
     const timerId = window.setTimeout(() => {
-      if (active) setTimerElapsed(true);
-    }, 55000);
+      checkElapsed();
+    }, remaining);
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        checkElapsed();
+      }
+    };
+    window.addEventListener('focus', onVisibilityOrFocus);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
 
     return () => {
       active = false;
       window.clearTimeout(timerId);
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
     };
-  }, [user?.id, token]);
+  }, [user?.id, token, loadPromos]);
 
-  // Open on guest routes (or Home / RoomDiscovery) once timer elapses
+  // Open after 55s on any non-auth page, deferring politely if another modal is open
   useEffect(() => {
-    if (!timerElapsed || !user || promos.length === 0) return;
-    const isEligibleRoute = user.role === 'guest' || pathname === '/' || pathname === '/rooms';
-    if (isEligibleRoute) {
+    if (!timerElapsed || !user || promos.length === 0) return undefined;
+    const isAuthRoute = pathname === '/login' || pathname === '/register';
+    if (isAuthRoute) return undefined;
+
+    const tryOpen = () => {
+      if (document.querySelector('[data-active-modal="true"]')) return false;
       setIsOpen(true);
       setTimerElapsed(false);
-    }
+      return true;
+    };
+
+    if (tryOpen()) return undefined;
+
+    const retryId = window.setInterval(() => {
+      if (tryOpen()) window.clearInterval(retryId);
+    }, 1000);
+    return () => window.clearInterval(retryId);
   }, [timerElapsed, user, promos.length, pathname]);
 
-  const handleClaim = (code: string) => {
+  // Allow instant on-demand trigger from Navbar "Offers" button
+  useEffect(() => {
+    const handleManualOpen = () => {
+      void loadPromos().then((loaded) => {
+        if (loaded.length > 0) setIsOpen(true);
+      });
+    };
+    window.addEventListener('mm:open-promo-modal', handleManualOpen);
+    return () => window.removeEventListener('mm:open-promo-modal', handleManualOpen);
+  }, [loadPromos]);
+
+  const handleClose = useCallback(() => {
+    setIsOpen(false);
+  }, []);
+
+  const handleClaim = useCallback((code: string) => {
     sessionStorage.setItem('mm_claimed_promo_code', code);
     window.dispatchEvent(new CustomEvent('mm:promo-claimed', { detail: code }));
     void navigator.clipboard?.writeText(code).catch(() => undefined);
     setIsOpen(false);
-  };
+  }, []);
 
   return (
     <PromoOfferModal
@@ -345,7 +497,7 @@ export const GuestPromoWatcher: React.FC = () => {
       isOpen={isOpen}
       guestName={user?.name}
       onClaim={handleClaim}
-      onClose={() => setIsOpen(false)}
+      onClose={handleClose}
     />
   );
 };
