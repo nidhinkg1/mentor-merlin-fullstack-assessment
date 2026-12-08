@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext.js';
 import { SocketProvider } from './context/SocketContext.js';
 import { SmoothScrollProvider } from './context/SmoothScrollContext.js';
 import { Navbar } from './components/common/Navbar.js';
+import { GuestPromoWatcher } from './components/guest/PromoOfferModal.js';
 import { LoginPage } from './pages/auth/LoginPage.js';
 import { RegisterPage } from './pages/auth/RegisterPage.js';
 import { RoomDiscoveryPage } from './pages/guest/RoomDiscoveryPage.js';
@@ -172,6 +173,7 @@ export const App: React.FC = () => {
         <AuthProvider>
           <SocketProvider>
           <Navbar />
+          <GuestPromoWatcher />
           <Routes>
             {/* 1. Guest-Facing Experience (Agoda-Inspired) */}
             <Route path="/" element={<RoomDiscoveryPage />} />

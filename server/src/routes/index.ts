@@ -10,6 +10,7 @@ import { messageRoutes } from './messageRoutes.js';
 import { reviewRoutes } from './reviewRoutes.js';
 import { analyticsRoutes } from './analyticsRoutes.js';
 import { housekeepingRoutes } from './housekeepingRoutes.js';
+import { promoRoutes } from './promoRoutes.js';
 
 const router = Router();
 
@@ -45,6 +46,9 @@ router.use('/analytics', analyticsRoutes);
 
 // Housekeeping & room readiness endpoints
 router.use('/housekeeping', housekeepingRoutes);
+
+// Promo codes & VIP discount campaigns
+router.use('/promos', promoRoutes);
 
 export const apiRouter = router;
 

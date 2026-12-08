@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { motion } from 'motion/react';
-import type { DashboardStats, Reservation, PaginatedResponse, ReservationStatus } from '../../types/index.js';
+import { AnimatePresence, motion } from 'motion/react';
+import type { DashboardStats, Reservation, PaginatedResponse, ReservationStatus, RoomUnit, HousekeepingBoardData } from '../../types/index.js';
 import { api, ApiError } from '../../services/api.js';
 import { StatCard } from '../../components/common/StatCard.js';
 import { StatusBadge } from '../../components/common/StatusBadge.js';
@@ -45,6 +45,9 @@ export const StaffDashboardPage: React.FC = () => {
   // Action status / feedback
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [roomUnits, setRoomUnits] = useState<RoomUnit[]>([]);
+  const [checkInTargetRes, setCheckInTargetRes] = useState<Reservation | null>(null);
+  const [selectedUnitId, setSelectedUnitId] = useState<string>('');
   const pageRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -140,16 +143,49 @@ export const StaffDashboardPage: React.FC = () => {
     }
   }, [page, limit, statusFilter, dateFilter, searchQuery, sortBy, sortOrder]);
 
+  // Fetch Room Units for Check-In Readiness Badges
+  const fetchRoomUnits = useCallback(async () => {
+    try {
+      const res = await api.get<{ success: boolean; data: HousekeepingBoardData }>('/housekeeping/units');
+      setRoomUnits(res.data?.units || []);
+    } catch {
+      // Non-blocking: Front Desk operations still run cleanly
+    }
+  }, []);
+
   // Initial Data Load
   useEffect(() => {
     fetchStats();
     fetchArrivals();
     fetchDepartures();
     fetchAllReservations();
-  }, [fetchStats, fetchArrivals, fetchDepartures, fetchAllReservations]);
+    fetchRoomUnits();
+  }, [fetchStats, fetchArrivals, fetchDepartures, fetchAllReservations, fetchRoomUnits]);
+
+  const getCleanUnitsForCategory = (roomTypeId?: string): RoomUnit[] => {
+    if (!roomTypeId) return [];
+    return roomUnits.filter(
+      (u) => u.roomTypeId?._id === roomTypeId && u.status === 'Clean' && !u.currentReservationId
+    );
+  };
+
+  const getAssignedUnitNumber = (reservationId: string): string | null => {
+    const match = roomUnits.find((u) => u.currentReservationId?._id === reservationId);
+    return match ? match.roomNumber : null;
+  };
+
+  const openCheckInModal = (res: Reservation) => {
+    const cleanUnits = getCleanUnitsForCategory(res.roomTypeId?._id);
+    setSelectedUnitId(cleanUnits[0]?._id || '');
+    setCheckInTargetRes(res);
+  };
 
   // Execute Check-in / Check-out Action
-  const handleStatusTransition = async (reservationId: string, newStatus: ReservationStatus) => {
+  const handleStatusTransition = async (
+    reservationId: string,
+    newStatus: ReservationStatus,
+    assignUnitId?: string
+  ) => {
     setActionLoadingId(reservationId);
     setActionSuccess(null);
     try {
@@ -157,14 +193,39 @@ export const StaffDashboardPage: React.FC = () => {
         status: newStatus,
       });
 
-      setActionSuccess(`Reservation transitioned to '${newStatus}' successfully.`);
-      setTimeout(() => setActionSuccess(null), 4000);
+      let extraNote = '';
+      if (newStatus === 'Checked-in' && assignUnitId) {
+        try {
+          const assignRes = await api.post<{ success: boolean; message: string }>(
+            `/housekeeping/units/${assignUnitId}/assign-stay`,
+            { reservationId }
+          );
+          extraNote = ` · ${assignRes.message}`;
+        } catch {
+          // Non-blocking
+        }
+      } else if (newStatus === 'Checked-out') {
+        try {
+          const releaseRes = await api.post<{ success: boolean; message: string }>(
+            '/housekeeping/units/release-by-reservation',
+            { reservationId }
+          );
+          extraNote = ` · ${releaseRes.message}`;
+        } catch {
+          // Non-blocking
+        }
+      }
+
+      setActionSuccess(`Reservation transitioned to '${newStatus}' successfully${extraNote}`);
+      setCheckInTargetRes(null);
+      setTimeout(() => setActionSuccess(null), 5000);
 
       // Refresh all views
       fetchStats();
       fetchArrivals();
       fetchDepartures();
       fetchAllReservations();
+      fetchRoomUnits();
     } catch (err) {
       alert(err instanceof ApiError ? err.message : 'Failed to update reservation status');
     } finally {
@@ -376,13 +437,32 @@ export const StaffDashboardPage: React.FC = () => {
                           </td>
                           <td style={{ padding: '10px 8px' }}>
                             <div style={{ fontWeight: 500, color: '#292D2B' }}>{res.roomTypeId?.name}</div>
-                            <div style={{ fontSize: '0.75rem', color: '#737873' }}>{res.roomCount} room(s) · {res.guestCount} guest(s)</div>
+                            <div style={{ fontSize: '0.75rem', color: '#737873' }}>
+                              {res.roomCount} room(s) · {res.guestCount} guest(s)
+                            </div>
+                            {res.status === 'Confirmed' && (
+                              <div
+                                style={{
+                                  fontSize: '0.7rem',
+                                  fontWeight: 700,
+                                  marginTop: '2px',
+                                  color: getCleanUnitsForCategory(res.roomTypeId?._id).length > 0 ? '#166534' : '#b91c1c',
+                                }}
+                              >
+                                {getCleanUnitsForCategory(res.roomTypeId?._id).length} Clean unit(s) ready
+                              </div>
+                            )}
+                            {res.status === 'Checked-in' && getAssignedUnitNumber(res._id) && (
+                              <div style={{ fontSize: '0.7rem', fontWeight: 700, marginTop: '2px', color: '#1d4ed8' }}>
+                                Assigned: Room {getAssignedUnitNumber(res._id)}
+                              </div>
+                            )}
                           </td>
                           <td style={{ padding: '10px 8px' }}><StatusBadge status={res.status} /></td>
                           <td style={{ padding: '10px 8px', textAlign: 'right' }}>
                             {res.status === 'Confirmed' && (
                               <button
-                                onClick={() => handleStatusTransition(res._id, 'Checked-in')}
+                                onClick={() => openCheckInModal(res)}
                                 disabled={actionLoadingId === res._id}
                                 style={{
                                   padding: '5px 12px',
@@ -653,7 +733,7 @@ export const StaffDashboardPage: React.FC = () => {
                         <td style={{ padding: '12px 14px', textAlign: 'right' }}>
                           {res.status === 'Confirmed' && (
                             <button
-                              onClick={() => handleStatusTransition(res._id, 'Checked-in')}
+                              onClick={() => openCheckInModal(res)}
                               disabled={actionLoadingId === res._id}
                               style={{
                                 padding: '5px 12px',
@@ -703,6 +783,100 @@ export const StaffDashboardPage: React.FC = () => {
           <HousekeepingBoard />
         )}
         </div>
+
+        {/* Check-In Room Unit Assignment Modal */}
+        <AnimatePresence>
+          {checkInTargetRes && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                backgroundColor: 'rgba(41, 45, 43, 0.72)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 1000,
+                padding: '16px',
+                backdropFilter: 'blur(3px)',
+              }}
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.98 }}
+                transition={{ duration: 0.22 }}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: '12px',
+                  maxWidth: '460px',
+                  width: '100%',
+                  padding: '24px',
+                  border: '1px solid #E7E6E0',
+                }}
+              >
+                <h3 style={{ margin: '0 0 6px', fontSize: '1.125rem', fontWeight: 800, color: '#292D2B' }}>
+                  Check In Guest & Assign Clean Room
+                </h3>
+                <p style={{ margin: '0 0 16px', fontSize: '0.875rem', color: '#737873', lineHeight: 1.5 }}>
+                  <strong>{checkInTargetRes.guestId?.name}</strong> ({checkInTargetRes.reservationReference}) ·{' '}
+                  {checkInTargetRes.roomTypeId?.name}
+                </p>
+
+                {(() => {
+                  const cleanUnits = getCleanUnitsForCategory(checkInTargetRes.roomTypeId?._id);
+                  return (
+                    <div style={{ marginBottom: '18px' }}>
+                      <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#737873', marginBottom: '6px' }}>
+                        SELECT CLEAN & READY ROOM UNIT
+                      </label>
+                      {cleanUnits.length > 0 ? (
+                        <select
+                          value={selectedUnitId}
+                          onChange={(e) => setSelectedUnitId(e.target.value)}
+                          style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid #E7E6E0', fontSize: '0.875rem' }}
+                        >
+                          <option value="">Check in without linking unit</option>
+                          {cleanUnits.map((u) => (
+                            <option key={u._id} value={u._id}>
+                              Room {u.roomNumber} · Floor {u.floor} (Clean & Ready)
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '10px 12px', borderRadius: '6px', fontSize: '0.8125rem', fontWeight: 600 }}>
+                          Warning: 0 Clean units currently available in {checkInTargetRes.roomTypeId?.name}. Check Housekeeping & Rooms tab or continue direct check-in.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setCheckInTargetRes(null)}
+                    disabled={actionLoadingId === checkInTargetRes._id}
+                    style={{ padding: '8px 16px', backgroundColor: '#FFFFFF', border: '1px solid #E7E6E0', borderRadius: '6px', fontWeight: 600, fontSize: '0.875rem', cursor: 'pointer' }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStatusTransition(checkInTargetRes._id, 'Checked-in', selectedUnitId || undefined)}
+                    disabled={actionLoadingId === checkInTargetRes._id}
+                    style={{ padding: '8px 18px', backgroundColor: '#294C3A', color: '#FFFFFF', border: 'none', borderRadius: '6px', fontWeight: 700, fontSize: '0.875rem', cursor: 'pointer' }}
+                  >
+                    {actionLoadingId === checkInTargetRes._id ? 'Checking In...' : 'Confirm Check In'}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

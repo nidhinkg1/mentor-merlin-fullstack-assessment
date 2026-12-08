@@ -42,6 +42,12 @@ export const RoomDiscoveryPage: React.FC = () => {
   // Open Ratings & Reviews Modal State
   const [ratingSummary, setRatingSummary] = useState<Record<string, RoomRatingSummary>>({});
   const [reviewsModalRoom, setReviewsModalRoom] = useState<RoomType | null>(null);
+
+  // Claimed Promo Code Sync State (from 55s Post-Login Promo Modal)
+  const [selectedPromoCode, setSelectedPromoCode] = useState<string>(
+    () => sessionStorage.getItem('mm_claimed_promo_code') || ''
+  );
+  const [promoClaimNotice, setPromoClaimNotice] = useState<string | null>(null);
   const pageRef = useRef<HTMLDivElement | null>(null);
 
   // Fallback room photo
@@ -80,6 +86,19 @@ export const RoomDiscoveryPage: React.FC = () => {
     fetchAllRooms();
     fetchRatingSummary();
   }, [fetchAllRooms, fetchRatingSummary]);
+
+  useEffect(() => {
+    const onPromoClaimed = (e: Event) => {
+      const code = (e as CustomEvent<string>).detail;
+      if (typeof code === 'string' && code) {
+        setSelectedPromoCode(code);
+        setPromoClaimNotice(`Coupon ${code} claimed & copied — it will auto-fill when you book any room.`);
+        setTimeout(() => setPromoClaimNotice(null), 7000);
+      }
+    };
+    window.addEventListener('mm:promo-claimed', onPromoClaimed);
+    return () => window.removeEventListener('mm:promo-claimed', onPromoClaimed);
+  }, []);
 
   // Hero and floating search bar entrance
   useEffect(() => {
@@ -420,6 +439,34 @@ export const RoomDiscoveryPage: React.FC = () => {
 
       {/* MAIN CONTAINER */}
       <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 20px' }}>
+        {promoClaimNotice && (
+          <div
+            style={{
+              backgroundColor: '#f0fdf4',
+              border: '1px solid #bbf7d0',
+              color: '#166534',
+              padding: '11px 16px',
+              borderRadius: '8px',
+              marginBottom: '18px',
+              fontSize: '0.875rem',
+              fontWeight: 600,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '10px',
+            }}
+          >
+            <span>✓ {promoClaimNotice}</span>
+            <button
+              type="button"
+              onClick={() => setPromoClaimNotice(null)}
+              style={{ background: 'transparent', border: 'none', color: '#166534', fontWeight: 700, cursor: 'pointer', fontSize: '1rem' }}
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {error && <ErrorMessage message={error} onDismiss={() => setError(null)} />}
 
         {loading ? (
@@ -788,6 +835,7 @@ export const RoomDiscoveryPage: React.FC = () => {
         availableCount={selectedAvailableCount}
         initialRoomCount={roomCount}
         initialGuestCount={guestCount}
+        initialPromoCode={selectedPromoCode}
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSuccess={handleBookingSuccess}

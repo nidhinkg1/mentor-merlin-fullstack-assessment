@@ -5,6 +5,7 @@ import { ACTIVE_RESERVATION_STATUSES, IReservationDocument } from '../types/rese
 import { validateStayDates, generateReservationReference } from '../utils/dateUtils.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../errors/AppError.js';
 import { computeMinAvailableForInterval } from './availabilityService.js';
+import { validatePromoForSubtotal, redeemPromoInTransaction } from './promoService.js';
 
 export interface CreateReservationInput {
   guestId: string;
@@ -14,6 +15,7 @@ export interface CreateReservationInput {
   guestCount: number;
   roomCount?: number;
   specialRequests?: string;
+  promoCode?: string;
 }
 
 const MAX_TRANSACTION_RETRIES = 3;
@@ -59,7 +61,7 @@ export const commitWithRetry = async (
 export const createReservationTransaction = async (
   input: CreateReservationInput
 ): Promise<IReservationDocument> => {
-  const { guestId, roomTypeId, guestCount, roomCount = 1, specialRequests } = input;
+  const { guestId, roomTypeId, guestCount, roomCount = 1, specialRequests, promoCode } = input;
 
   // 1. Basic validation
   if (!roomTypeId || !Types.ObjectId.isValid(roomTypeId)) {
@@ -127,9 +129,25 @@ export const createReservationTransaction = async (
         );
       }
 
-      // 7. Server-Authoritative Price Calculation
+      // 7. Server-Authoritative Price Calculation (+ optional Promo Code discount)
       const pricePerNightSnapshot = room.pricePerNight;
-      const totalAmount = nights * pricePerNightSnapshot * requestedRooms;
+      const baseSubtotal = nights * pricePerNightSnapshot * requestedRooms;
+      let totalAmount = baseSubtotal;
+      let appliedPromoCode = '';
+      let discountAmount = 0;
+
+      if (typeof promoCode === 'string' && promoCode.trim().length > 0) {
+        const validated = await validatePromoForSubtotal({
+          code: promoCode,
+          nights,
+          subtotal: baseSubtotal,
+          session,
+        });
+        await redeemPromoInTransaction(validated.promo._id, session);
+        appliedPromoCode = validated.promo.code;
+        discountAmount = validated.discountAmount;
+        totalAmount = validated.finalTotal;
+      }
 
       // 8. Generate Unique Reference
       let reservationReference = generateReservationReference();
@@ -150,6 +168,8 @@ export const createReservationTransaction = async (
             guestCount: requestedGuests,
             pricePerNightSnapshot,
             totalAmount,
+            promoCode: appliedPromoCode,
+            discountAmount,
             status: 'Confirmed',
             specialRequests: typeof specialRequests === 'string' ? specialRequests.trim() : '',
           },

@@ -54,7 +54,7 @@ export const createReservation = async (
       throw new ForbiddenError('Authentication required to create a reservation');
     }
 
-    const { roomTypeId, checkIn, checkOut, guestCount, roomCount, specialRequests } = req.body;
+    const { roomTypeId, checkIn, checkOut, guestCount, roomCount, specialRequests, promoCode } = req.body;
 
     const reservation = await createReservationTransaction({
       guestId: req.user.id, // Strictly server-authoritative guest identity
@@ -64,6 +64,7 @@ export const createReservation = async (
       guestCount,
       roomCount,
       specialRequests,
+      promoCode: typeof promoCode === 'string' ? promoCode : undefined,
     });
 
     emitToUser(req.user.id, 'notification:new', {

@@ -325,6 +325,11 @@ export const MyReservationsPage: React.FC = () => {
                       <div style={{ fontSize: '0.75rem', color: '#78866B', fontWeight: 600 }}>
                         ${res.pricePerNightSnapshot} / night
                       </div>
+                      {res.promoCode && res.discountAmount ? (
+                        <div style={{ fontSize: '0.7rem', color: '#B18A52', fontWeight: 700, marginTop: '2px' }}>
+                          Promo {res.promoCode} (−${res.discountAmount} saved)
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 

@@ -8,9 +8,10 @@ import { Pagination } from '../../components/common/Pagination.js';
 import { LoadingSpinner, ErrorMessage } from '../../components/common/Feedback.js';
 import { ExecutiveAnalyticsSection } from '../../components/admin/ExecutiveAnalyticsSection.js';
 import { HousekeepingBoard } from '../../components/operations/HousekeepingBoard.js';
+import { PromoCampaignsSection } from '../../components/admin/PromoCampaignsSection.js';
 import { gsap, createMotionContext } from '../../utils/motion.js';
 
-type AdminTab = 'overview' | 'rooms' | 'reservations' | 'housekeeping' | 'system';
+type AdminTab = 'overview' | 'rooms' | 'reservations' | 'housekeeping' | 'promos' | 'system';
 
 export const AdminDashboardPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
@@ -273,6 +274,7 @@ export const AdminDashboardPage: React.FC = () => {
             { id: 'rooms', label: 'Room & Inventory Management' },
             { id: 'reservations', label: 'Reservations Oversight' },
             { id: 'housekeeping', label: 'Housekeeping & Readiness' },
+            { id: 'promos', label: 'Promo & VIP Campaigns' },
             { id: 'system', label: 'System Architecture & Health' },
           ].map((tab) => {
             const isTabActive = activeTab === tab.id;
@@ -776,6 +778,11 @@ export const AdminDashboardPage: React.FC = () => {
           {/* TAB 4B: HOUSEKEEPING & ROOM READINESS */}
           {activeTab === 'housekeeping' && (
             <HousekeepingBoard />
+          )}
+
+          {/* TAB 4C: PROMO CODES & VIP CAMPAIGNS */}
+          {activeTab === 'promos' && (
+            <PromoCampaignsSection />
           )}
         </div>
       </div>

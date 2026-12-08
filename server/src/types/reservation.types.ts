@@ -36,6 +36,8 @@ export interface IReservation {
   guestCount: number;
   pricePerNightSnapshot: number;
   totalAmount: number;
+  promoCode?: string;
+  discountAmount?: number;
   status: ReservationStatus;
   specialRequests?: string;
   createdAt: Date;

@@ -65,6 +65,17 @@ const reservationSchema = new Schema<IReservationDocument>(
       required: [true, 'Total reservation amount is required'],
       min: [0.01, 'Total amount must be greater than zero'],
     },
+    promoCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: '',
+    },
+    discountAmount: {
+      type: Number,
+      default: 0,
+      min: [0, 'Discount amount cannot be negative'],
+    },
     status: {
       type: String,
       enum: {

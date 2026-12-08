@@ -4,8 +4,21 @@ import {
   RoomUnit,
   HousekeepingPriority,
   HousekeepingStatus,
+  IRoomChecklist,
 } from '../models/RoomUnit.js';
 import { RoomType } from '../models/RoomType.js';
+import { Reservation } from '../models/Reservation.js';
+import { StaffMember, CrewDepartment, CrewShift } from '../models/StaffMember.js';
+import { SupplyItem, SupplyCategory } from '../models/SupplyItem.js';
+import {
+  MaintenanceTicket,
+  MaintenanceCategory,
+  MaintenanceSeverity,
+  MaintenanceStatus,
+} from '../models/MaintenanceTicket.js';
+import { getTodayMidnightUtc } from '../utils/dateUtils.js';
+import { emitToStaff } from '../socket/socketServer.js';
+import { sendPushToRoles } from '../services/pushService.js';
 import {
   BadRequestError,
   NotFoundError,
@@ -24,15 +37,72 @@ const VALID_PRIORITIES: ReadonlySet<HousekeepingPriority> = new Set([
   'Urgent Turnover',
 ]);
 
-const isValidStatus = (value: unknown): value is HousekeepingStatus =>
-  typeof value === 'string' && VALID_STATUSES.has(value as HousekeepingStatus);
+const VALID_DEPARTMENTS: ReadonlySet<CrewDepartment> = new Set([
+  'Housekeeping',
+  'Maintenance',
+  'Inspection',
+]);
 
-const isValidPriority = (value: unknown): value is HousekeepingPriority =>
-  typeof value === 'string' && VALID_PRIORITIES.has(value as HousekeepingPriority);
+const VALID_SHIFTS: ReadonlySet<CrewShift> = new Set(['Morning', 'Afternoon', 'Night']);
+
+const VALID_SUPPLY_CATEGORIES: ReadonlySet<SupplyCategory> = new Set([
+  'Linens',
+  'Amenities',
+  'Minibar',
+  'Maintenance',
+]);
+
+const VALID_MAINT_CATEGORIES: ReadonlySet<MaintenanceCategory> = new Set([
+  'HVAC / AC',
+  'Plumbing',
+  'Electrical',
+  'Lock & Security',
+  'Furniture',
+  'Other',
+]);
+
+const VALID_MAINT_SEVERITIES: ReadonlySet<MaintenanceSeverity> = new Set(['Minor', 'Critical']);
+const VALID_MAINT_STATUSES: ReadonlySet<MaintenanceStatus> = new Set([
+  'Open',
+  'In Progress',
+  'Resolved',
+]);
+
+const isValidStatus = (v: unknown): v is HousekeepingStatus =>
+  typeof v === 'string' && VALID_STATUSES.has(v as HousekeepingStatus);
+
+const isValidPriority = (v: unknown): v is HousekeepingPriority =>
+  typeof v === 'string' && VALID_PRIORITIES.has(v as HousekeepingPriority);
+
+const DEFAULT_CREW: Array<{
+  name: string;
+  department: CrewDepartment;
+  shift: CrewShift;
+  phone: string;
+}> = [
+  { name: 'Maria Gonzalez', department: 'Housekeeping', shift: 'Morning', phone: 'Ext. 201' },
+  { name: 'Priya Sharma', department: 'Housekeeping', shift: 'Afternoon', phone: 'Ext. 202' },
+  { name: 'Elena Vance', department: 'Inspection', shift: 'Morning', phone: 'Ext. 205' },
+  { name: 'Carlos Mendez', department: 'Maintenance', shift: 'Morning', phone: 'Ext. 301' },
+  { name: 'David Park', department: 'Maintenance', shift: 'Night', phone: 'Ext. 302' },
+];
+
+const DEFAULT_SUPPLIES: Array<{
+  name: string;
+  category: SupplyCategory;
+  quantity: number;
+  minThreshold: number;
+  unit: string;
+}> = [
+  { name: 'King Cotton Sheet Sets', category: 'Linens', quantity: 42, minThreshold: 15, unit: 'sets' },
+  { name: 'Plush Bath Towel Bundles', category: 'Linens', quantity: 55, minThreshold: 20, unit: 'bundles' },
+  { name: 'Signature Bath Amenity Kits', category: 'Amenities', quantity: 64, minThreshold: 20, unit: 'kits' },
+  { name: 'Luxury Minibar Refresh Packs', category: 'Minibar', quantity: 28, minThreshold: 12, unit: 'packs' },
+  { name: 'HEPA AC Filter & Keycard Pack', category: 'Maintenance', quantity: 14, minThreshold: 8, unit: 'units' },
+];
 
 /**
- * Synchronizes numbered RoomUnit documents for all active RoomTypes
- * up to each category's totalInventory without overwriting existing statuses.
+ * Ensures active RoomType inventory is mapped 1:1 to numbered RoomUnits idempotently.
  */
 const syncUnitsFromInventoryHelper = async (): Promise<{ createdCount: number }> => {
   const [roomTypes, existingUnits] = await Promise.all([
@@ -47,14 +117,7 @@ const syncUnitsFromInventoryHelper = async (): Promise<{ createdCount: number }>
     countByType.set(key, (countByType.get(key) || 0) + 1);
   }
 
-  const unitsToInsert: Array<{
-    roomNumber: string;
-    roomTypeId: Types.ObjectId;
-    floor: number;
-    status: HousekeepingStatus;
-    priority: HousekeepingPriority;
-    lastCleanedAt: Date;
-  }> = [];
+  const unitsToInsert: Array<Record<string, unknown>> = [];
 
   roomTypes.forEach((rt, idx) => {
     const floor = idx + 1;
@@ -78,6 +141,14 @@ const syncUnitsFromInventoryHelper = async (): Promise<{ createdCount: number }>
         status: 'Clean',
         priority: 'Normal',
         lastCleanedAt: new Date(),
+        activityLog: [
+          {
+            action: 'Unit Initialized',
+            detail: 'Created from active room category inventory',
+            actorName: 'System',
+            createdAt: new Date(),
+          },
+        ],
       });
     }
   });
@@ -89,14 +160,72 @@ const syncUnitsFromInventoryHelper = async (): Promise<{ createdCount: number }>
   try {
     await RoomUnit.insertMany(unitsToInsert, { ordered: false });
   } catch (err: unknown) {
-    // Ignore duplicate key races on concurrent initial loads; throw any other DB error
     const code = typeof err === 'object' && err !== null && 'code' in err ? (err as { code?: number }).code : undefined;
-    if (code !== 11000) {
-      throw err;
-    }
+    if (code !== 11000) throw err;
   }
 
   return { createdCount: unitsToInsert.length };
+};
+
+const ensureOperationalDefaults = async (): Promise<void> => {
+  const [unitCount, crewCount, supplyCount] = await Promise.all([
+    RoomUnit.countDocuments(),
+    StaffMember.countDocuments(),
+    SupplyItem.countDocuments(),
+  ]);
+
+  const tasks: Array<Promise<unknown>> = [];
+  if (unitCount === 0) tasks.push(syncUnitsFromInventoryHelper());
+  if (crewCount === 0) {
+    tasks.push(StaffMember.insertMany(DEFAULT_CREW, { ordered: false }).catch(() => undefined));
+  }
+  if (supplyCount === 0) {
+    tasks.push(SupplyItem.insertMany(DEFAULT_SUPPLIES, { ordered: false }).catch(() => undefined));
+  }
+  if (tasks.length > 0) await Promise.all(tasks);
+};
+
+const resolveCrewAssignment = async (
+  assignedCrewId: unknown,
+  assignedTo: unknown
+): Promise<{ crewId: Types.ObjectId | null; assigneeName: string } | null> => {
+  if (assignedCrewId === undefined && assignedTo === undefined) return null;
+
+  if (typeof assignedCrewId === 'string' && assignedCrewId.trim()) {
+    if (!Types.ObjectId.isValid(assignedCrewId)) {
+      throw new BadRequestError('Invalid assignedCrewId');
+    }
+    const crew = await StaffMember.findById(assignedCrewId);
+    if (!crew) {
+      throw new NotFoundError('Crew member not found');
+    }
+    return { crewId: crew._id, assigneeName: crew.name };
+  }
+
+  if (assignedCrewId === null || assignedCrewId === '') {
+    if (typeof assignedTo === 'string' && assignedTo.trim()) {
+      return { crewId: null, assigneeName: assignedTo.trim().slice(0, 80) };
+    }
+    return { crewId: null, assigneeName: '' };
+  }
+
+  if (typeof assignedTo === 'string') {
+    return { crewId: null, assigneeName: assignedTo.trim().slice(0, 80) };
+  }
+
+  return null;
+};
+
+const notifyStaffUrgentClean = (roomNumber: string, roomTypeName: string): void => {
+  const title = `Room ${roomNumber} Ready for Check-In`;
+  const body = `Urgent Turnover ${roomTypeName || 'room'} (${roomNumber}) has been marked Clean & Ready.`;
+  emitToStaff('notification:new', { title, body, url: '/staff/dashboard', type: 'housekeeping' });
+  void sendPushToRoles(['staff', 'admin'], {
+    title,
+    body,
+    url: '/staff/dashboard',
+    tag: `hk-ready-${roomNumber}`,
+  }).catch(() => undefined);
 };
 
 export const getHousekeepingUnits = async (
@@ -105,29 +234,27 @@ export const getHousekeepingUnits = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const totalExisting = await RoomUnit.countDocuments();
-    if (totalExisting === 0) {
-      await syncUnitsFromInventoryHelper();
-    }
+    await ensureOperationalDefaults();
 
-    const { status, roomTypeId, search } = req.query as {
+    const { status, roomTypeId, search, assignedCrewId } = req.query as {
       status?: string;
       roomTypeId?: string;
       search?: string;
+      assignedCrewId?: string;
     };
 
     const filter: Record<string, unknown> = {};
     if (status) {
-      if (!isValidStatus(status)) {
-        throw new BadRequestError('Invalid housekeeping status filter');
-      }
+      if (!isValidStatus(status)) throw new BadRequestError('Invalid housekeeping status filter');
       filter['status'] = status;
     }
     if (roomTypeId) {
-      if (!Types.ObjectId.isValid(roomTypeId)) {
-        throw new BadRequestError('Invalid roomTypeId filter');
-      }
+      if (!Types.ObjectId.isValid(roomTypeId)) throw new BadRequestError('Invalid roomTypeId filter');
       filter['roomTypeId'] = new Types.ObjectId(roomTypeId);
+    }
+    if (assignedCrewId) {
+      if (!Types.ObjectId.isValid(assignedCrewId)) throw new BadRequestError('Invalid assignedCrewId filter');
+      filter['assignedCrewId'] = new Types.ObjectId(assignedCrewId);
     }
     if (search && search.trim()) {
       const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -135,9 +262,11 @@ export const getHousekeepingUnits = async (
       filter['$or'] = [{ roomNumber: regex }, { assignedTo: regex }, { notes: regex }];
     }
 
-    const [units, summaryAgg, roomTypes] = await Promise.all([
+    const [units, summaryAgg, roomTypes, openTicketsCount, lowStockCount] = await Promise.all([
       RoomUnit.find(filter)
         .populate('roomTypeId', 'name capacity pricePerNight')
+        .populate('assignedCrewId', 'name department shift')
+        .populate('currentReservationId', 'reservationReference status checkIn checkOut')
         .sort({ floor: 1, roomNumber: 1 }),
       RoomUnit.aggregate<{
         _id: null;
@@ -147,6 +276,7 @@ export const getHousekeepingUnits = async (
         inspecting: number;
         outOfOrder: number;
         urgent: number;
+        occupied: number;
       }>([
         {
           $group: {
@@ -157,10 +287,13 @@ export const getHousekeepingUnits = async (
             inspecting: { $sum: { $cond: [{ $eq: ['$status', 'Inspecting'] }, 1, 0] } },
             outOfOrder: { $sum: { $cond: [{ $eq: ['$status', 'Out of Order'] }, 1, 0] } },
             urgent: { $sum: { $cond: [{ $eq: ['$priority', 'Urgent Turnover'] }, 1, 0] } },
+            occupied: { $sum: { $cond: [{ $ne: ['$currentReservationId', null] }, 1, 0] } },
           },
         },
       ]),
       RoomType.find({ isActive: true }).sort({ createdAt: 1, _id: 1 }).select('name totalInventory'),
+      MaintenanceTicket.countDocuments({ status: { $in: ['Open', 'In Progress'] } }),
+      SupplyItem.countDocuments({ $expr: { $lte: ['$quantity', '$minThreshold'] } }),
     ]);
 
     const aggRow = summaryAgg[0];
@@ -171,6 +304,9 @@ export const getHousekeepingUnits = async (
       inspecting: aggRow?.inspecting || 0,
       outOfOrder: aggRow?.outOfOrder || 0,
       urgent: aggRow?.urgent || 0,
+      occupied: aggRow?.occupied || 0,
+      openMaintenanceCount: openTicketsCount,
+      lowStockSuppliesCount: lowStockCount,
     };
 
     res.status(200).json({
@@ -212,36 +348,56 @@ export const updateRoomUnit = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    if (!req.user) {
-      throw new UnauthorizedError('Authentication required');
-    }
+    if (!req.user) throw new UnauthorizedError('Authentication required');
 
     const { id } = req.params;
     if (!id || !Types.ObjectId.isValid(id)) {
       throw new BadRequestError('Valid room unit ID is required');
     }
 
-    const { status, priority, assignedTo, notes } = req.body as {
+    const existing = await RoomUnit.findById(id).populate('roomTypeId', 'name');
+    if (!existing) throw new NotFoundError('Room unit not found');
+
+    const { status, priority, assignedCrewId, assignedTo, notes, checklist } = req.body as {
       status?: unknown;
       priority?: unknown;
+      assignedCrewId?: unknown;
       assignedTo?: unknown;
       notes?: unknown;
+      checklist?: Partial<IRoomChecklist>;
     };
 
-    const updates: Record<string, unknown> = {
+    const setUpdates: Record<string, unknown> = {
       lastUpdatedBy: new Types.ObjectId(req.user.id),
     };
+    const logParts: string[] = [];
 
     if (status !== undefined) {
       if (!isValidStatus(status)) {
         throw new BadRequestError('Status must be Clean, Dirty, Inspecting, or Out of Order');
       }
-      updates['status'] = status;
+      setUpdates['status'] = status;
+      if (status !== existing.status) {
+        logParts.push(`Status: ${existing.status} -> ${status}`);
+      }
       if (status === 'Clean') {
-        updates['lastCleanedAt'] = new Date();
-        if (priority === undefined) {
-          updates['priority'] = 'Normal';
+        setUpdates['lastCleanedAt'] = new Date();
+        if (priority === undefined) setUpdates['priority'] = 'Normal';
+        if (checklist === undefined) {
+          setUpdates['checklist'] = {
+            linensChanged: true,
+            bathroomSanitized: true,
+            towelsReplenished: true,
+            minibarRestocked: true,
+          };
         }
+      } else if (status === 'Dirty' && checklist === undefined && existing.status === 'Clean') {
+        setUpdates['checklist'] = {
+          linensChanged: false,
+          bathroomSanitized: false,
+          towelsReplenished: false,
+          minibarRestocked: false,
+        };
       }
     }
 
@@ -249,43 +405,77 @@ export const updateRoomUnit = async (
       if (!isValidPriority(priority)) {
         throw new BadRequestError('Priority must be Normal or Urgent Turnover');
       }
-      updates['priority'] = priority;
+      setUpdates['priority'] = priority;
+      if (priority !== existing.priority) logParts.push(`Priority: ${priority}`);
     }
 
-    if (assignedTo !== undefined) {
-      if (typeof assignedTo !== 'string') {
-        throw new BadRequestError('Assigned housekeeper name must be a string');
+    const assignment = await resolveCrewAssignment(assignedCrewId, assignedTo);
+    if (assignment !== null) {
+      setUpdates['assignedCrewId'] = assignment.crewId;
+      setUpdates['assignedTo'] = assignment.assigneeName;
+      if (assignment.assigneeName !== existing.assignedTo) {
+        logParts.push(
+          assignment.assigneeName
+            ? `Assigned to ${assignment.assigneeName}`
+            : 'Cleared assignee'
+        );
       }
-      const trimmedAssignee = assignedTo.trim();
-      if (trimmedAssignee.length > 80) {
-        throw new BadRequestError('Assignee name cannot exceed 80 characters');
-      }
-      updates['assignedTo'] = trimmedAssignee;
     }
 
     if (notes !== undefined) {
-      if (typeof notes !== 'string') {
-        throw new BadRequestError('Notes must be a string');
-      }
+      if (typeof notes !== 'string') throw new BadRequestError('Notes must be a string');
       const trimmedNotes = notes.trim();
-      if (trimmedNotes.length > 300) {
-        throw new BadRequestError('Notes cannot exceed 300 characters');
-      }
-      updates['notes'] = trimmedNotes;
+      if (trimmedNotes.length > 300) throw new BadRequestError('Notes cannot exceed 300 characters');
+      setUpdates['notes'] = trimmedNotes;
     }
 
-    const updated = await RoomUnit.findByIdAndUpdate(id, updates, {
+    if (checklist && typeof checklist === 'object') {
+      setUpdates['checklist'] = {
+        linensChanged: Boolean(checklist.linensChanged ?? existing.checklist?.linensChanged),
+        bathroomSanitized: Boolean(checklist.bathroomSanitized ?? existing.checklist?.bathroomSanitized),
+        towelsReplenished: Boolean(checklist.towelsReplenished ?? existing.checklist?.towelsReplenished),
+        minibarRestocked: Boolean(checklist.minibarRestocked ?? existing.checklist?.minibarRestocked),
+      };
+    }
+
+    const updateQuery: Record<string, unknown> = { $set: setUpdates };
+    if (logParts.length > 0) {
+      updateQuery['$push'] = {
+        activityLog: {
+          $each: [
+            {
+              action: status && status !== existing.status ? `Marked ${status}` : 'Updated Unit',
+              detail: logParts.join(' · '),
+              actorName: req.user.name || req.user.email,
+              createdAt: new Date(),
+            },
+          ],
+          $slice: -25,
+        },
+      };
+    }
+
+    const updated = await RoomUnit.findByIdAndUpdate(id, updateQuery, {
       new: true,
       runValidators: true,
-    }).populate('roomTypeId', 'name capacity pricePerNight');
+    })
+      .populate('roomTypeId', 'name capacity pricePerNight')
+      .populate('assignedCrewId', 'name department shift')
+      .populate('currentReservationId', 'reservationReference status checkIn checkOut');
 
-    if (!updated) {
-      throw new NotFoundError('Room unit not found');
+    if (
+      updated &&
+      existing.priority === 'Urgent Turnover' &&
+      existing.status !== 'Clean' &&
+      updated.status === 'Clean'
+    ) {
+      const rtName = (existing.roomTypeId as unknown as { name?: string })?.name || 'Room';
+      notifyStaffUrgentClean(updated.roomNumber, rtName);
     }
 
     res.status(200).json({
       success: true,
-      message: `Room ${updated.roomNumber} updated to ${updated.status}.`,
+      message: `Room ${existing.roomNumber} updated to ${updated?.status || existing.status}.`,
       data: updated,
     });
   } catch (error) {
@@ -299,15 +489,9 @@ export const bulkUpdateRoomUnitStatus = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    if (!req.user) {
-      throw new UnauthorizedError('Authentication required');
-    }
+    if (!req.user) throw new UnauthorizedError('Authentication required');
 
-    const { unitIds, status } = req.body as {
-      unitIds?: unknown;
-      status?: unknown;
-    };
-
+    const { unitIds, status } = req.body as { unitIds?: unknown; status?: unknown };
     if (!Array.isArray(unitIds) || unitIds.length === 0) {
       throw new BadRequestError('Provide at least one room unit ID to update');
     }
@@ -318,32 +502,691 @@ export const bulkUpdateRoomUnitStatus = async (
     if (validIds.length !== unitIds.length) {
       throw new BadRequestError('One or more unitIds are invalid');
     }
-
     if (!isValidStatus(status)) {
       throw new BadRequestError('Status must be Clean, Dirty, Inspecting, or Out of Order');
     }
 
-    const updateDoc: Record<string, unknown> = {
+    const setDoc: Record<string, unknown> = {
       status,
       lastUpdatedBy: new Types.ObjectId(req.user.id),
     };
     if (status === 'Clean') {
-      updateDoc['lastCleanedAt'] = new Date();
-      updateDoc['priority'] = 'Normal';
+      setDoc['lastCleanedAt'] = new Date();
+      setDoc['priority'] = 'Normal';
     }
 
     const result = await RoomUnit.updateMany(
       { _id: { $in: validIds.map((id) => new Types.ObjectId(id)) } },
-      { $set: updateDoc }
+      {
+        $set: setDoc,
+        $push: {
+          activityLog: {
+            $each: [
+              {
+                action: `Bulk ${status}`,
+                detail: `Batch updated to ${status}`,
+                actorName: req.user.name || req.user.email,
+                createdAt: new Date(),
+              },
+            ],
+            $slice: -25,
+          },
+        },
+      }
     );
 
     res.status(200).json({
       success: true,
       message: `Updated ${result.modifiedCount} room unit(s) to ${status}.`,
-      data: {
-        modifiedCount: result.modifiedCount,
-        status,
+      data: { modifiedCount: result.modifiedCount, status },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/housekeeping/units/:id/assign-stay
+ * Links a physical Clean unit to a guest reservation upon Front Desk Check-In.
+ */
+export const assignStayToRoomUnit = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    if (!req.user) throw new UnauthorizedError('Authentication required');
+
+    const { id } = req.params;
+    const { reservationId } = req.body as { reservationId?: unknown };
+
+    if (!id || !Types.ObjectId.isValid(id)) {
+      throw new BadRequestError('Valid room unit ID is required');
+    }
+    if (typeof reservationId !== 'string' || !Types.ObjectId.isValid(reservationId)) {
+      throw new BadRequestError('Valid reservationId is required');
+    }
+
+    const [unit, reservation] = await Promise.all([
+      RoomUnit.findById(id),
+      Reservation.findById(reservationId).select('reservationReference roomTypeId status'),
+    ]);
+
+    if (!unit) throw new NotFoundError('Room unit not found');
+    if (!reservation) throw new NotFoundError('Reservation not found');
+    if (unit.status !== 'Clean') {
+      throw new BadRequestError(`Room ${unit.roomNumber} is currently '${unit.status}' and not Clean & Ready.`);
+    }
+    if (unit.currentReservationId && unit.currentReservationId.toString() !== reservationId) {
+      throw new BadRequestError(`Room ${unit.roomNumber} is already occupied by another active stay.`);
+    }
+
+    // Release any previously linked unit for this reservation cleanly
+    await RoomUnit.updateMany(
+      { currentReservationId: reservation._id, _id: { $ne: unit._id } },
+      { $set: { currentReservationId: null } }
+    );
+
+    const updated = await RoomUnit.findByIdAndUpdate(
+      unit._id,
+      {
+        $set: {
+          currentReservationId: reservation._id,
+          lastUpdatedBy: new Types.ObjectId(req.user.id),
+        },
+        $push: {
+          activityLog: {
+            $each: [
+              {
+                action: 'Check-In Assigned',
+                detail: `Guest stay ${reservation.reservationReference} checked into Room ${unit.roomNumber}`,
+                actorName: req.user.name || req.user.email,
+                createdAt: new Date(),
+              },
+            ],
+            $slice: -25,
+          },
+        },
       },
+      { new: true }
+    )
+      .populate('roomTypeId', 'name capacity pricePerNight')
+      .populate('currentReservationId', 'reservationReference status');
+
+    res.status(200).json({
+      success: true,
+      message: `Assigned Room ${unit.roomNumber} to ${reservation.reservationReference}.`,
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/housekeeping/units/release-by-reservation
+ * Releases any unit(s) linked to a reservation at Check-Out and marks them Dirty
+ * (auto-flagging Urgent Turnover when same-day arrivals are awaiting that room type).
+ */
+export const releaseUnitByReservation = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    if (!req.user) throw new UnauthorizedError('Authentication required');
+
+    const { reservationId } = req.body as { reservationId?: unknown };
+    if (typeof reservationId !== 'string' || !Types.ObjectId.isValid(reservationId)) {
+      throw new BadRequestError('Valid reservationId is required');
+    }
+
+    const reservation = await Reservation.findById(reservationId).select(
+      'reservationReference roomTypeId roomCount'
+    );
+    if (!reservation) throw new NotFoundError('Reservation not found');
+
+    const today = getTodayMidnightUtc();
+    const tomorrow = new Date(today.getTime() + 86400000);
+    const sameDayConfirmed = await Reservation.countDocuments({
+      roomTypeId: reservation.roomTypeId,
+      status: 'Confirmed',
+      checkIn: { $gte: today, $lt: tomorrow },
+    });
+
+    const priority: HousekeepingPriority = sameDayConfirmed > 0 ? 'Urgent Turnover' : 'Normal';
+    let targetUnits = await RoomUnit.find({ currentReservationId: reservation._id });
+
+    // If check-in skipped explicit unit selection, release the top Clean unit of that room type
+    if (targetUnits.length === 0) {
+      targetUnits = await RoomUnit.find({
+        roomTypeId: reservation.roomTypeId,
+        status: 'Clean',
+        currentReservationId: null,
+      })
+        .sort({ floor: 1, roomNumber: 1 })
+        .limit(reservation.roomCount || 1);
+    }
+
+    const unitIds = targetUnits.map((u) => u._id);
+    if (unitIds.length > 0) {
+      await RoomUnit.updateMany(
+        { _id: { $in: unitIds } },
+        {
+          $set: {
+            currentReservationId: null,
+            status: 'Dirty',
+            priority,
+            lastUpdatedBy: new Types.ObjectId(req.user.id),
+            checklist: {
+              linensChanged: false,
+              bathroomSanitized: false,
+              towelsReplenished: false,
+              minibarRestocked: false,
+            },
+          },
+          $push: {
+            activityLog: {
+              $each: [
+                {
+                  action: 'Check-Out -> Dirty',
+                  detail: `Stay ${reservation.reservationReference} checked out (${priority})`,
+                  actorName: req.user.name || req.user.email,
+                  createdAt: new Date(),
+                },
+              ],
+              $slice: -25,
+            },
+          },
+        }
+      );
+    }
+
+    res.status(200).json({
+      success: true,
+      message:
+        unitIds.length > 0
+          ? `Released ${unitIds.length} room unit(s) to Housekeeping (${priority}).`
+          : 'Checkout recorded (no linked room unit required release).',
+      data: {
+        releasedRoomNumbers: targetUnits.map((u) => u.roomNumber),
+        priority,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/* ---------------- CREW ROSTER ---------------- */
+
+export const getCrewMembers = async (
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    await ensureOperationalDefaults();
+
+    const [crew, roomWorkload, ticketWorkload] = await Promise.all([
+      StaffMember.find().sort({ isActive: -1, department: 1, name: 1 }),
+      RoomUnit.aggregate<{ _id: Types.ObjectId; count: number }>([
+        { $match: { assignedCrewId: { $ne: null }, status: { $ne: 'Clean' } } },
+        { $group: { _id: '$assignedCrewId', count: { $sum: 1 } } },
+      ]),
+      MaintenanceTicket.aggregate<{ _id: Types.ObjectId; count: number }>([
+        { $match: { assignedCrewId: { $ne: null }, status: { $in: ['Open', 'In Progress'] } } },
+        { $group: { _id: '$assignedCrewId', count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const roomCountMap = new Map(roomWorkload.map((r) => [r._id.toString(), r.count]));
+    const ticketCountMap = new Map(ticketWorkload.map((t) => [t._id.toString(), t.count]));
+
+    const enriched = crew.map((member) => {
+      const idStr = member._id.toString();
+      return {
+        ...member.toJSON(),
+        activeRoomsCount: roomCountMap.get(idStr) || 0,
+        activeTicketsCount: ticketCountMap.get(idStr) || 0,
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      data: enriched,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createCrewMember = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { name, department, shift, phone } = req.body as {
+      name?: unknown;
+      department?: unknown;
+      shift?: unknown;
+      phone?: unknown;
+    };
+
+    if (typeof name !== 'string' || name.trim().length < 2) {
+      throw new BadRequestError('Crew member name must be at least 2 characters');
+    }
+    const dept: CrewDepartment =
+      typeof department === 'string' && VALID_DEPARTMENTS.has(department as CrewDepartment)
+        ? (department as CrewDepartment)
+        : 'Housekeeping';
+    const memberShift: CrewShift =
+      typeof shift === 'string' && VALID_SHIFTS.has(shift as CrewShift)
+        ? (shift as CrewShift)
+        : 'Morning';
+
+    const created = await StaffMember.create({
+      name: name.trim(),
+      department: dept,
+      shift: memberShift,
+      phone: typeof phone === 'string' ? phone.trim().slice(0, 30) : '',
+      isActive: true,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `Added ${created.name} (${created.department}) to crew roster.`,
+      data: created,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateCrewMember = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { id } = req.params;
+    if (!id || !Types.ObjectId.isValid(id)) {
+      throw new BadRequestError('Valid crew member ID is required');
+    }
+
+    const { isActive, department, shift, phone } = req.body as {
+      isActive?: unknown;
+      department?: unknown;
+      shift?: unknown;
+      phone?: unknown;
+    };
+
+    const updates: Record<string, unknown> = {};
+    if (typeof isActive === 'boolean') updates['isActive'] = isActive;
+    if (typeof department === 'string' && VALID_DEPARTMENTS.has(department as CrewDepartment)) {
+      updates['department'] = department;
+    }
+    if (typeof shift === 'string' && VALID_SHIFTS.has(shift as CrewShift)) {
+      updates['shift'] = shift;
+    }
+    if (typeof phone === 'string') updates['phone'] = phone.trim().slice(0, 30);
+
+    const updated = await StaffMember.findByIdAndUpdate(id, updates, { new: true });
+    if (!updated) throw new NotFoundError('Crew member not found');
+
+    res.status(200).json({
+      success: true,
+      message: `Updated crew member ${updated.name}.`,
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/* ---------------- MAINTENANCE WORK ORDERS ---------------- */
+
+export const getMaintenanceTickets = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { status } = req.query as { status?: string };
+    const filter: Record<string, unknown> = {};
+    if (status) {
+      if (!VALID_MAINT_STATUSES.has(status as MaintenanceStatus)) {
+        throw new BadRequestError('Invalid maintenance ticket status filter');
+      }
+      filter['status'] = status;
+    }
+
+    const tickets = await MaintenanceTicket.find(filter)
+      .populate('roomUnitId', 'roomNumber floor status')
+      .populate('assignedCrewId', 'name department shift')
+      .sort({ status: 1, createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      data: tickets,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createMaintenanceTicket = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    if (!req.user) throw new UnauthorizedError('Authentication required');
+
+    const { roomUnitId, title, description, category, severity, assignedCrewId, assignedTo } =
+      req.body as {
+        roomUnitId?: unknown;
+        title?: unknown;
+        description?: unknown;
+        category?: unknown;
+        severity?: unknown;
+        assignedCrewId?: unknown;
+        assignedTo?: unknown;
+      };
+
+    if (typeof roomUnitId !== 'string' || !Types.ObjectId.isValid(roomUnitId)) {
+      throw new BadRequestError('Valid roomUnitId is required');
+    }
+    if (typeof title !== 'string' || title.trim().length < 3) {
+      throw new BadRequestError('Issue title must be at least 3 characters');
+    }
+
+    const unit = await RoomUnit.findById(roomUnitId);
+    if (!unit) throw new NotFoundError('Room unit not found');
+
+    const cat: MaintenanceCategory =
+      typeof category === 'string' && VALID_MAINT_CATEGORIES.has(category as MaintenanceCategory)
+        ? (category as MaintenanceCategory)
+        : 'Other';
+    const sev: MaintenanceSeverity =
+      typeof severity === 'string' && VALID_MAINT_SEVERITIES.has(severity as MaintenanceSeverity)
+        ? (severity as MaintenanceSeverity)
+        : 'Minor';
+
+    const assignment = await resolveCrewAssignment(assignedCrewId, assignedTo);
+
+    const ticket = await MaintenanceTicket.create({
+      roomUnitId: unit._id,
+      roomNumber: unit.roomNumber,
+      title: title.trim().slice(0, 120),
+      description: typeof description === 'string' ? description.trim().slice(0, 500) : '',
+      category: cat,
+      severity: sev,
+      status: 'Open',
+      assignedCrewId: assignment?.crewId || null,
+      assignedTo: assignment?.assigneeName || '',
+      reportedByName: req.user.name || req.user.email,
+    });
+
+    const actor = req.user.name || req.user.email;
+    if (sev === 'Critical') {
+      await RoomUnit.findByIdAndUpdate(unit._id, {
+        $set: {
+          status: 'Out of Order',
+          notes: `Maintenance: ${ticket.title}`,
+          lastUpdatedBy: new Types.ObjectId(req.user.id),
+        },
+        $push: {
+          activityLog: {
+            $each: [
+              {
+                action: 'Out of Order (Maintenance)',
+                detail: `${cat}: ${ticket.title}`,
+                actorName: actor,
+                createdAt: new Date(),
+              },
+            ],
+            $slice: -25,
+          },
+        },
+      });
+    } else {
+      await RoomUnit.findByIdAndUpdate(unit._id, {
+        $push: {
+          activityLog: {
+            $each: [
+              {
+                action: 'Maintenance Reported',
+                detail: `${sev} ${cat}: ${ticket.title}`,
+                actorName: actor,
+                createdAt: new Date(),
+              },
+            ],
+            $slice: -25,
+          },
+        },
+      });
+    }
+
+    const populated = await MaintenanceTicket.findById(ticket._id)
+      .populate('roomUnitId', 'roomNumber floor status')
+      .populate('assignedCrewId', 'name department shift');
+
+    res.status(201).json({
+      success: true,
+      message:
+        sev === 'Critical'
+          ? `Maintenance ticket opened and Room ${unit.roomNumber} marked Out of Order.`
+          : `Maintenance ticket logged for Room ${unit.roomNumber}.`,
+      data: populated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateMaintenanceTicket = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    if (!req.user) throw new UnauthorizedError('Authentication required');
+
+    const { id } = req.params;
+    if (!id || !Types.ObjectId.isValid(id)) {
+      throw new BadRequestError('Valid ticket ID is required');
+    }
+
+    const existing = await MaintenanceTicket.findById(id);
+    if (!existing) throw new NotFoundError('Maintenance ticket not found');
+
+    const { status, assignedCrewId, assignedTo, resolutionNotes } = req.body as {
+      status?: unknown;
+      assignedCrewId?: unknown;
+      assignedTo?: unknown;
+      resolutionNotes?: unknown;
+    };
+
+    const updates: Record<string, unknown> = {};
+    if (status !== undefined) {
+      if (!VALID_MAINT_STATUSES.has(status as MaintenanceStatus)) {
+        throw new BadRequestError('Status must be Open, In Progress, or Resolved');
+      }
+      updates['status'] = status;
+      if (status === 'Resolved') {
+        updates['resolvedAt'] = new Date();
+      }
+    }
+
+    const assignment = await resolveCrewAssignment(assignedCrewId, assignedTo);
+    if (assignment !== null) {
+      updates['assignedCrewId'] = assignment.crewId;
+      updates['assignedTo'] = assignment.assigneeName;
+    }
+
+    if (typeof resolutionNotes === 'string') {
+      updates['resolutionNotes'] = resolutionNotes.trim().slice(0, 400);
+    }
+
+    const updated = await MaintenanceTicket.findByIdAndUpdate(id, updates, { new: true })
+      .populate('roomUnitId', 'roomNumber floor status')
+      .populate('assignedCrewId', 'name department shift');
+
+    // Post-repair safety workflow: move Out of Order room -> Dirty (never straight to Clean)
+    if (status === 'Resolved' && existing.status !== 'Resolved') {
+      const remainingCritical = await MaintenanceTicket.countDocuments({
+        roomUnitId: existing.roomUnitId,
+        _id: { $ne: existing._id },
+        severity: 'Critical',
+        status: { $in: ['Open', 'In Progress'] },
+      });
+
+      const unit = await RoomUnit.findById(existing.roomUnitId);
+      if (unit && unit.status === 'Out of Order' && remainingCritical === 0) {
+        await RoomUnit.findByIdAndUpdate(unit._id, {
+          $set: {
+            status: 'Dirty',
+            notes: `Repair resolved (${existing.title}) — needs cleaning inspection`,
+            lastUpdatedBy: new Types.ObjectId(req.user.id),
+            checklist: {
+              linensChanged: false,
+              bathroomSanitized: false,
+              towelsReplenished: false,
+              minibarRestocked: false,
+            },
+          },
+          $push: {
+            activityLog: {
+              $each: [
+                {
+                  action: 'Repair Resolved -> Dirty',
+                  detail: `${existing.title} fixed; sent to Housekeeping`,
+                  actorName: req.user.name || req.user.email,
+                  createdAt: new Date(),
+                },
+              ],
+              $slice: -25,
+            },
+          },
+        });
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message:
+        status === 'Resolved'
+          ? `Ticket resolved for Room ${existing.roomNumber}; room queued for Housekeeping inspection.`
+          : `Maintenance ticket updated for Room ${existing.roomNumber}.`,
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/* ---------------- SUPPLIES & AMENITIES INVENTORY ---------------- */
+
+export const getSupplyItems = async (
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    await ensureOperationalDefaults();
+    const items = await SupplyItem.find().sort({ category: 1, name: 1 });
+    res.status(200).json({
+      success: true,
+      data: items,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createSupplyItem = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { name, category, quantity, minThreshold, unit } = req.body as {
+      name?: unknown;
+      category?: unknown;
+      quantity?: unknown;
+      minThreshold?: unknown;
+      unit?: unknown;
+    };
+
+    if (typeof name !== 'string' || name.trim().length < 2) {
+      throw new BadRequestError('Supply name must be at least 2 characters');
+    }
+    const cat: SupplyCategory =
+      typeof category === 'string' && VALID_SUPPLY_CATEGORIES.has(category as SupplyCategory)
+        ? (category as SupplyCategory)
+        : 'Amenities';
+
+    const qty = typeof quantity === 'number' ? quantity : Number(quantity ?? 0);
+    const min = typeof minThreshold === 'number' ? minThreshold : Number(minThreshold ?? 10);
+    if (!Number.isFinite(qty) || qty < 0) throw new BadRequestError('Valid non-negative quantity required');
+    if (!Number.isFinite(min) || min < 0) throw new BadRequestError('Valid non-negative minThreshold required');
+
+    const created = await SupplyItem.create({
+      name: name.trim().slice(0, 100),
+      category: cat,
+      quantity: Math.round(qty),
+      minThreshold: Math.round(min),
+      unit: typeof unit === 'string' && unit.trim() ? unit.trim().slice(0, 30) : 'units',
+      lastRestockedAt: qty > 0 ? new Date() : null,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `Added supply item '${created.name}'.`,
+      data: created,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const adjustSupplyStock = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { delta } = req.body as { delta?: unknown };
+
+    if (!id || !Types.ObjectId.isValid(id)) {
+      throw new BadRequestError('Valid supply item ID is required');
+    }
+    const numericDelta = typeof delta === 'number' ? delta : Number(delta);
+    if (!Number.isInteger(numericDelta) || numericDelta === 0) {
+      throw new BadRequestError('Non-zero integer stock delta is required');
+    }
+
+    const item = await SupplyItem.findById(id);
+    if (!item) throw new NotFoundError('Supply item not found');
+
+    const nextQty = item.quantity + numericDelta;
+    if (nextQty < 0) {
+      throw new BadRequestError(`Insufficient stock: only ${item.quantity} ${item.unit} available.`);
+    }
+
+    item.quantity = nextQty;
+    if (numericDelta > 0) {
+      item.lastRestockedAt = new Date();
+    }
+    await item.save();
+
+    res.status(200).json({
+      success: true,
+      message: `${item.name}: ${numericDelta > 0 ? '+' : ''}${numericDelta} ${item.unit} (now ${item.quantity}).`,
+      data: item,
     });
   } catch (error) {
     next(error);

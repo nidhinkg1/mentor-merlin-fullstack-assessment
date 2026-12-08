@@ -3,14 +3,32 @@ import { Document, Schema, Types, model } from 'mongoose';
 export type HousekeepingStatus = 'Clean' | 'Dirty' | 'Inspecting' | 'Out of Order';
 export type HousekeepingPriority = 'Normal' | 'Urgent Turnover';
 
+export interface IRoomChecklist {
+  linensChanged: boolean;
+  bathroomSanitized: boolean;
+  towelsReplenished: boolean;
+  minibarRestocked: boolean;
+}
+
+export interface IRoomActivityEntry {
+  action: string;
+  detail: string;
+  actorName: string;
+  createdAt: Date;
+}
+
 export interface IRoomUnit {
   roomNumber: string;
   roomTypeId: Types.ObjectId;
   floor: number;
   status: HousekeepingStatus;
   priority: HousekeepingPriority;
+  assignedCrewId?: Types.ObjectId | null;
   assignedTo: string;
   notes: string;
+  currentReservationId?: Types.ObjectId | null;
+  checklist: IRoomChecklist;
+  activityLog: IRoomActivityEntry[];
   lastCleanedAt?: Date | null;
   lastUpdatedBy?: Types.ObjectId | null;
   createdAt?: Date;
@@ -18,6 +36,26 @@ export interface IRoomUnit {
 }
 
 export interface IRoomUnitDocument extends IRoomUnit, Document {}
+
+const roomChecklistSchema = new Schema<IRoomChecklist>(
+  {
+    linensChanged: { type: Boolean, default: true },
+    bathroomSanitized: { type: Boolean, default: true },
+    towelsReplenished: { type: Boolean, default: true },
+    minibarRestocked: { type: Boolean, default: true },
+  },
+  { _id: false }
+);
+
+const roomActivityEntrySchema = new Schema<IRoomActivityEntry>(
+  {
+    action: { type: String, required: true, trim: true, maxlength: 80 },
+    detail: { type: String, trim: true, maxlength: 240, default: '' },
+    actorName: { type: String, trim: true, maxlength: 80, default: 'System' },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
 
 const roomUnitSchema = new Schema<IRoomUnitDocument>(
   {
@@ -50,6 +88,11 @@ const roomUnitSchema = new Schema<IRoomUnitDocument>(
       enum: ['Normal', 'Urgent Turnover'],
       default: 'Normal',
     },
+    assignedCrewId: {
+      type: Schema.Types.ObjectId,
+      ref: 'StaffMember',
+      default: null,
+    },
     assignedTo: {
       type: String,
       trim: true,
@@ -61,6 +104,25 @@ const roomUnitSchema = new Schema<IRoomUnitDocument>(
       trim: true,
       maxlength: [300, 'Notes cannot exceed 300 characters'],
       default: '',
+    },
+    currentReservationId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Reservation',
+      default: null,
+      index: true,
+    },
+    checklist: {
+      type: roomChecklistSchema,
+      default: () => ({
+        linensChanged: true,
+        bathroomSanitized: true,
+        towelsReplenished: true,
+        minibarRestocked: true,
+      }),
+    },
+    activityLog: {
+      type: [roomActivityEntrySchema],
+      default: [],
     },
     lastCleanedAt: {
       type: Date,

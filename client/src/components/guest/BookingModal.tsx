@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import type { RoomType, Reservation } from '../../types/index.js';
+import type { RoomType, Reservation, PromoValidationResult } from '../../types/index.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { useSmoothScroll } from '../../context/SmoothScrollContext.js';
 import { api, ApiError } from '../../services/api.js';
@@ -14,6 +14,7 @@ interface BookingModalProps {
   availableCount: number;
   initialRoomCount?: number;
   initialGuestCount?: number;
+  initialPromoCode?: string;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (reservation: Reservation) => void;
@@ -27,6 +28,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   availableCount,
   initialRoomCount = 1,
   initialGuestCount = 1,
+  initialPromoCode = '',
   isOpen,
   onClose,
   onSuccess,
@@ -40,9 +42,21 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [roomCount, setRoomCount] = useState<number>(initialRoomCount);
   const [guestCount, setGuestCount] = useState<number>(initialGuestCount);
   const [specialRequests, setSpecialRequests] = useState<string>('');
+  const [promoInput, setPromoInput] = useState<string>(initialPromoCode);
+  const [appliedPromo, setAppliedPromo] = useState<PromoValidationResult | null>(null);
+  const [promoLoading, setPromoLoading] = useState<boolean>(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmedReservation, setConfirmedReservation] = useState<Reservation | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setPromoInput(initialPromoCode);
+      setAppliedPromo(null);
+      setPromoError(null);
+    }
+  }, [isOpen, room?._id, initialPromoCode]);
 
   useEffect(() => {
     if (!isOpen || !room) return;
@@ -72,11 +86,45 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   if (!isOpen || !room) return null;
 
   const maxCapacity = room.capacity * roomCount;
-  const estimatedTotal = room.pricePerNight * nights * roomCount;
+  const estimatedSubtotal = Math.round(room.pricePerNight * nights * roomCount * 100) / 100;
+  const estimatedTotal = appliedPromo ? appliedPromo.finalTotal : estimatedSubtotal;
+
+  const handleApplyPromo = async () => {
+    const trimmed = promoInput.trim().toUpperCase();
+    if (!trimmed) {
+      setPromoError('Enter a promo or VIP code first.');
+      return;
+    }
+    setPromoLoading(true);
+    setPromoError(null);
+    try {
+      const res = await api.post<{ success: boolean; data: PromoValidationResult }>('/promos/validate', {
+        code: trimmed,
+        roomTypeId: room._id,
+        nights,
+        roomCount,
+      });
+      setAppliedPromo(res.data);
+      setPromoInput(res.data.code);
+    } catch (err) {
+      setAppliedPromo(null);
+      setPromoError(err instanceof ApiError ? err.message : 'Unable to apply promo code');
+    } finally {
+      setPromoLoading(false);
+    }
+  };
+
+  const handleRemovePromo = () => {
+    setAppliedPromo(null);
+    setPromoError(null);
+    setPromoInput('');
+  };
 
   const handleRoomCountChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newCount = parseInt(e.target.value, 10);
     setRoomCount(newCount);
+    setAppliedPromo(null);
+    setPromoError(null);
     if (guestCount > room.capacity * newCount) {
       setGuestCount(room.capacity * newCount);
     }
@@ -111,6 +159,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         roomCount,
         guestCount,
         specialRequests: specialRequests.trim() || undefined,
+        promoCode: appliedPromo ? appliedPromo.code : undefined,
       });
 
       if (response.data) {
@@ -261,6 +310,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   <span style={{ color: '#737873' }}>Configuration:</span>
                   <span style={{ color: '#292D2B' }}>{confirmedReservation.roomCount} room(s) · {confirmedReservation.guestCount} guest(s)</span>
                 </div>
+                {confirmedReservation.promoCode && confirmedReservation.discountAmount ? (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+                    <span style={{ color: '#166534', fontWeight: 600 }}>Promo Savings ({confirmedReservation.promoCode}):</span>
+                    <strong style={{ color: '#166534' }}>-${confirmedReservation.discountAmount}</strong>
+                  </div>
+                ) : null}
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '10px', borderTop: '1px solid #E7E6E0' }}>
                   <span style={{ fontWeight: 700, color: '#292D2B' }}>Guaranteed Total:</span>
                   <strong style={{ color: '#B18A52', fontSize: '1.25rem', fontWeight: 800 }}>
@@ -480,6 +535,83 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 />
               </div>
 
+              {/* Promo / VIP Code Input */}
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#737873', textTransform: 'uppercase', marginBottom: '4px' }}>
+                  Promo or VIP Code (Optional)
+                </label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input
+                    type="text"
+                    value={promoInput}
+                    disabled={Boolean(appliedPromo)}
+                    onChange={(e) => {
+                      setPromoInput(e.target.value.toUpperCase());
+                      if (promoError) setPromoError(null);
+                    }}
+                    placeholder="e.g. MERLIN10 or VIPSTAY50"
+                    style={{
+                      flex: 1,
+                      padding: '8px 12px',
+                      borderRadius: '6px',
+                      border: appliedPromo ? '1px solid #166534' : '1px solid #E7E6E0',
+                      backgroundColor: appliedPromo ? '#f0fdf4' : '#FFFFFF',
+                      fontSize: '0.875rem',
+                      fontFamily: 'monospace',
+                      fontWeight: 700,
+                      color: '#292D2B',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                  {appliedPromo ? (
+                    <button
+                      type="button"
+                      onClick={handleRemovePromo}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: '6px',
+                        border: '1px solid #fecaca',
+                        backgroundColor: '#fef2f2',
+                        color: '#991b1b',
+                        fontWeight: 700,
+                        fontSize: '0.8125rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleApplyPromo}
+                      disabled={promoLoading}
+                      style={{
+                        padding: '8px 16px',
+                        borderRadius: '6px',
+                        border: 'none',
+                        backgroundColor: '#B18A52',
+                        color: '#FFFFFF',
+                        fontWeight: 700,
+                        fontSize: '0.8125rem',
+                        cursor: promoLoading ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      {promoLoading ? 'Checking...' : 'Apply'}
+                    </button>
+                  )}
+                </div>
+                {promoError && (
+                  <div style={{ color: '#b91c1c', fontSize: '0.75rem', fontWeight: 600, marginTop: '5px' }}>
+                    {promoError}
+                  </div>
+                )}
+                {appliedPromo && (
+                  <div style={{ color: '#166534', fontSize: '0.75rem', fontWeight: 700, marginTop: '5px' }}>
+                    ✓ {appliedPromo.code} applied — you save ${appliedPromo.discountAmount}!
+                  </div>
+                )}
+              </div>
+
               {/* Price Calculation Card */}
               <div
                 style={{
@@ -497,10 +629,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     </div>
                     <div style={{ fontSize: '0.8125rem', color: '#737873', marginTop: '2px' }}>
                       ${room.pricePerNight} × {nights} nights × {roomCount} room(s)
+                      {appliedPromo && ` (−$${appliedPromo.discountAmount} ${appliedPromo.code})`}
                     </div>
                   </div>
-                  <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#294C3A' }}>
-                    ${estimatedTotal}
+                  <div style={{ textAlign: 'right' }}>
+                    {appliedPromo && (
+                      <div style={{ fontSize: '0.8125rem', color: '#737873', textDecoration: 'line-through' }}>
+                        ${estimatedSubtotal}
+                      </div>
+                    )}
+                    <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#294C3A' }}>
+                      ${estimatedTotal}
+                    </div>
                   </div>
                 </div>
               </div>
