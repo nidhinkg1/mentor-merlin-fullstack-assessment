@@ -7,9 +7,10 @@ import { StatusBadge } from '../../components/common/StatusBadge.js';
 import { Pagination } from '../../components/common/Pagination.js';
 import { LoadingSpinner, ErrorMessage } from '../../components/common/Feedback.js';
 import { ExecutiveAnalyticsSection } from '../../components/admin/ExecutiveAnalyticsSection.js';
+import { HousekeepingBoard } from '../../components/operations/HousekeepingBoard.js';
 import { gsap, createMotionContext } from '../../utils/motion.js';
 
-type AdminTab = 'overview' | 'rooms' | 'reservations' | 'system';
+type AdminTab = 'overview' | 'rooms' | 'reservations' | 'housekeeping' | 'system';
 
 export const AdminDashboardPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
@@ -271,6 +272,7 @@ export const AdminDashboardPage: React.FC = () => {
             { id: 'overview', label: 'Executive Overview' },
             { id: 'rooms', label: 'Room & Inventory Management' },
             { id: 'reservations', label: 'Reservations Oversight' },
+            { id: 'housekeeping', label: 'Housekeeping & Readiness' },
             { id: 'system', label: 'System Architecture & Health' },
           ].map((tab) => {
             const isTabActive = activeTab === tab.id;
@@ -769,6 +771,11 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
             </div>
+          )}
+
+          {/* TAB 4B: HOUSEKEEPING & ROOM READINESS */}
+          {activeTab === 'housekeeping' && (
+            <HousekeepingBoard />
           )}
         </div>
       </div>

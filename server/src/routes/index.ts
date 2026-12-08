@@ -9,6 +9,7 @@ import { pushRoutes } from './pushRoutes.js';
 import { messageRoutes } from './messageRoutes.js';
 import { reviewRoutes } from './reviewRoutes.js';
 import { analyticsRoutes } from './analyticsRoutes.js';
+import { housekeepingRoutes } from './housekeepingRoutes.js';
 
 const router = Router();
 
@@ -41,6 +42,9 @@ router.use('/reviews', reviewRoutes);
 
 // Executive revenue & occupancy analytics endpoints
 router.use('/analytics', analyticsRoutes);
+
+// Housekeeping & room readiness endpoints
+router.use('/housekeeping', housekeepingRoutes);
 
 export const apiRouter = router;
 

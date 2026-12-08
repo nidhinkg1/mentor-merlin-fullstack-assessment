@@ -6,9 +6,10 @@ import { StatCard } from '../../components/common/StatCard.js';
 import { StatusBadge } from '../../components/common/StatusBadge.js';
 import { Pagination } from '../../components/common/Pagination.js';
 import { LoadingSpinner, ErrorMessage, EmptyState } from '../../components/common/Feedback.js';
+import { HousekeepingBoard } from '../../components/operations/HousekeepingBoard.js';
 import { gsap, createMotionContext } from '../../utils/motion.js';
 
-type DashboardTab = 'overview' | 'arrivals' | 'departures' | 'reservations';
+type DashboardTab = 'overview' | 'arrivals' | 'departures' | 'reservations' | 'housekeeping';
 
 export const StaffDashboardPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
@@ -294,6 +295,7 @@ export const StaffDashboardPage: React.FC = () => {
               { id: 'arrivals', label: `Today's Arrivals (${stats?.todayArrivalsCount || 0})` },
               { id: 'departures', label: `Today's Departures (${stats?.todayDeparturesCount || 0})` },
               { id: 'reservations', label: 'Front Desk Master Register' },
+              { id: 'housekeeping', label: 'Housekeeping & Rooms' },
             ] as const
           ).map((tab) => {
             const isTabActive = activeTab === tab.id;
@@ -694,6 +696,11 @@ export const StaffDashboardPage: React.FC = () => {
               </div>
             )}
           </div>
+        )}
+
+        {/* TAB CONTENT: Housekeeping & Room Readiness */}
+        {activeTab === 'housekeeping' && (
+          <HousekeepingBoard />
         )}
         </div>
       </div>

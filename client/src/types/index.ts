@@ -184,4 +184,44 @@ export interface ExecutiveAnalyticsData {
   }>;
 }
 
+export type HousekeepingStatus = 'Clean' | 'Dirty' | 'Inspecting' | 'Out of Order';
+export type HousekeepingPriority = 'Normal' | 'Urgent Turnover';
+
+export interface RoomUnit {
+  _id: string;
+  roomNumber: string;
+  roomTypeId: {
+    _id: string;
+    name: string;
+    capacity: number;
+    pricePerNight: number;
+  };
+  floor: number;
+  status: HousekeepingStatus;
+  priority: HousekeepingPriority;
+  assignedTo: string;
+  notes: string;
+  lastCleanedAt?: string | null;
+  updatedAt?: string;
+}
+
+export interface HousekeepingSummary {
+  totalUnits: number;
+  clean: number;
+  dirty: number;
+  inspecting: number;
+  outOfOrder: number;
+  urgent: number;
+}
+
+export interface HousekeepingBoardData {
+  units: RoomUnit[];
+  summary: HousekeepingSummary;
+  roomTypes: Array<{
+    _id: string;
+    name: string;
+    totalInventory: number;
+  }>;
+}
+
 

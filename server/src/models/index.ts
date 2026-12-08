@@ -5,5 +5,6 @@ export { PushSubscription } from './PushSubscription.js';
 export { Conversation } from './Conversation.js';
 export { Message } from './Message.js';
 export { Review } from './Review.js';
+export { RoomUnit } from './RoomUnit.js';
 
 
