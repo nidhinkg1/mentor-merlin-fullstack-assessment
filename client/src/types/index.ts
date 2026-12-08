@@ -137,3 +137,51 @@ export interface PaginatedResponse<T> {
   pagination: PaginationMetadata;
 }
 
+export interface RoomRatingSummary {
+  averageRating: number;
+  reviewCount: number;
+}
+
+export interface RoomReview {
+  _id: string;
+  reservationId: string;
+  guestId: {
+    _id: string;
+    name: string;
+  } | string;
+  roomTypeId: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
+export interface ExecutiveAnalyticsData {
+  summary: {
+    totalRevenue: number;
+    realizedRevenue: number;
+    cancelledRevenue: number;
+    totalBookings: number;
+    averageBookingValue: number;
+    averageStayNights: number;
+    occupancyRate: number;
+  };
+  revenueByRoomType: Array<{
+    roomTypeId: string;
+    name: string;
+    bookingsCount: number;
+    roomsBooked: number;
+    revenue: number;
+  }>;
+  statusBreakdown: Array<{
+    status: string;
+    count: number;
+    amount: number;
+  }>;
+  dailyTrend: Array<{
+    date: string;
+    bookings: number;
+    revenue: number;
+  }>;
+}
+
+

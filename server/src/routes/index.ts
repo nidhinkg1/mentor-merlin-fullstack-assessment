@@ -7,6 +7,8 @@ import { reservationRoutes } from './reservationRoutes.js';
 import { staffRoutes } from './staffRoutes.js';
 import { pushRoutes } from './pushRoutes.js';
 import { messageRoutes } from './messageRoutes.js';
+import { reviewRoutes } from './reviewRoutes.js';
+import { analyticsRoutes } from './analyticsRoutes.js';
 
 const router = Router();
 
@@ -33,6 +35,12 @@ router.use('/push', pushRoutes);
 
 // Guest <-> Front Desk messaging endpoints
 router.use('/messages', messageRoutes);
+
+// Guest reviews & open ratings endpoints
+router.use('/reviews', reviewRoutes);
+
+// Executive revenue & occupancy analytics endpoints
+router.use('/analytics', analyticsRoutes);
 
 export const apiRouter = router;
 

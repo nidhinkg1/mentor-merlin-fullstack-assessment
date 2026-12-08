@@ -4,5 +4,6 @@ export { Reservation } from './Reservation.js';
 export { PushSubscription } from './PushSubscription.js';
 export { Conversation } from './Conversation.js';
 export { Message } from './Message.js';
+export { Review } from './Review.js';
 
 

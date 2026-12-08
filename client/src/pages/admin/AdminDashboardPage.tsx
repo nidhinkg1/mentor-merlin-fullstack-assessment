@@ -6,6 +6,7 @@ import { api, ApiError } from '../../services/api.js';
 import { StatusBadge } from '../../components/common/StatusBadge.js';
 import { Pagination } from '../../components/common/Pagination.js';
 import { LoadingSpinner, ErrorMessage } from '../../components/common/Feedback.js';
+import { ExecutiveAnalyticsSection } from '../../components/admin/ExecutiveAnalyticsSection.js';
 import { gsap, createMotionContext } from '../../utils/motion.js';
 
 type AdminTab = 'overview' | 'rooms' | 'reservations' | 'system';
@@ -447,6 +448,9 @@ export const AdminDashboardPage: React.FC = () => {
                       </div>
                     )}
                   </div>
+
+                  {/* Executive Revenue & Occupancy Analytics */}
+                  <ExecutiveAnalyticsSection />
                 </div>
               ) : null}
             </div>

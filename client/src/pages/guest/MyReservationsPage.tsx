@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import type { Reservation, PaginatedResponse } from '../../types/index.js';
+import type { Reservation, PaginatedResponse, RoomReview } from '../../types/index.js';
 import { api, ApiError } from '../../services/api.js';
 import { StatusBadge } from '../../components/common/StatusBadge.js';
 import { Pagination } from '../../components/common/Pagination.js';
@@ -32,6 +32,14 @@ export const MyReservationsPage: React.FC = () => {
   const [cancellingRes, setCancellingRes] = useState<Reservation | null>(null);
   const [cancelLoading, setCancelLoading] = useState<boolean>(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+
+  // Guest Reviews State
+  const [myReviewsMap, setMyReviewsMap] = useState<Record<string, RoomReview>>({});
+  const [reviewingRes, setReviewingRes] = useState<Reservation | null>(null);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState<string>('');
+  const [reviewLoading, setReviewLoading] = useState<boolean>(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   const fetchMyReservations = useCallback(async () => {
     setLoading(true);
@@ -67,11 +75,56 @@ export const MyReservationsPage: React.FC = () => {
     }
   }, [page, limit, statusFilter]);
 
+  const fetchMyReviews = useCallback(async () => {
+    try {
+      const res = await api.get<{ success: boolean; data: RoomReview[] }>('/reviews/my');
+      const map: Record<string, RoomReview> = {};
+      for (const rev of res.data || []) {
+        map[rev.reservationId] = rev;
+      }
+      setMyReviewsMap(map);
+    } catch {
+      // Non-blocking: reservations still display if reviews fail to load
+    }
+  }, []);
+
   useEffect(() => {
     fetchMyReservations();
-  }, [fetchMyReservations]);
+    fetchMyReviews();
+  }, [fetchMyReservations, fetchMyReviews]);
 
   // Execute Cancellation
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewingRes) return;
+    setReviewLoading(true);
+    setReviewError(null);
+
+    try {
+      const res = await api.post<{ success: boolean; message: string; data: RoomReview }>('/reviews', {
+        reservationId: reviewingRes._id,
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+      });
+      setMyReviewsMap((prev) => ({
+        ...prev,
+        [reviewingRes._id]: res.data,
+      }));
+      setSuccessMessage(res.message || `Thank you for reviewing ${reviewingRes.roomTypeId?.name || 'your stay'}!`);
+      setReviewingRes(null);
+      setReviewComment('');
+      setReviewRating(5);
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        setReviewError(err.message);
+      } else {
+        setReviewError('Failed to submit review. Please try again.');
+      }
+    } finally {
+      setReviewLoading(false);
+    }
+  };
+
   const handleConfirmCancel = async () => {
     if (!cancellingRes) return;
     setCancelLoading(true);
@@ -327,20 +380,69 @@ export const MyReservationsPage: React.FC = () => {
                   </div>
 
                   {/* Actions Footer */}
-                  {isCancellable && (
+                  {(isCancellable || res.status === 'Checked-out') && (
                     <div
                       style={{
                         display: 'flex',
                         justifyContent: 'flex-end',
+                        alignItems: 'center',
+                        gap: '10px',
                         paddingTop: '12px',
                         borderTop: '1px solid #F8F7F3',
                       }}
                     >
-                      <button
-                        onClick={() => {
-                          setCancelError(null);
-                          setCancellingRes(res);
-                        }}
+                      {res.status === 'Checked-out' && (
+                        myReviewsMap[res._id] ? (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              backgroundColor: '#F8F7F3',
+                              border: '1px solid #E7E6E0',
+                              color: '#294C3A',
+                              fontSize: '0.8125rem',
+                              fontWeight: 700,
+                            }}
+                          >
+                            <span style={{ color: '#B18A52' }}>★</span>
+                            Reviewed ({myReviewsMap[res._id].rating}/5)
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setReviewError(null);
+                              setReviewRating(5);
+                              setReviewComment('');
+                              setReviewingRes(res);
+                            }}
+                            style={{
+                              padding: '7px 16px',
+                              backgroundColor: '#294C3A',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              borderRadius: '6px',
+                              fontSize: '0.8125rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              transition: 'background-color 0.15s ease',
+                            }}
+                            onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#1f3a2c')}
+                            onMouseOut={(e) => (e.currentTarget.style.backgroundColor = '#294C3A')}
+                          >
+                            ★ Rate & Review
+                          </button>
+                        )
+                      )}
+
+                      {isCancellable && (
+                        <button
+                          onClick={() => {
+                            setCancelError(null);
+                            setCancellingRes(res);
+                          }}
                         style={{
                           padding: '6px 14px',
                           backgroundColor: '#FFFFFF',
@@ -361,6 +463,7 @@ export const MyReservationsPage: React.FC = () => {
                       >
                         Cancel Reservation
                       </button>
+                      )}
                     </div>
                   )}
                 </motion.div>
@@ -478,6 +581,170 @@ export const MyReservationsPage: React.FC = () => {
                   {cancelLoading ? 'Cancelling...' : 'Yes, Cancel Booking'}
                 </button>
               </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Rate & Review Modal */}
+        <AnimatePresence>
+          {reviewingRes && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              style={{
+                position: 'fixed',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: 'rgba(41, 45, 43, 0.7)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 1000,
+                padding: '16px',
+                backdropFilter: 'blur(3px)',
+              }}
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.98 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: '12px',
+                  maxWidth: '460px',
+                  width: '100%',
+                  padding: '24px',
+                  boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.15)',
+                  border: '1px solid #E7E6E0',
+                }}
+              >
+                <h3 style={{ fontSize: '1.125rem', fontWeight: 800, color: '#292D2B', margin: '0 0 6px' }}>
+                  Rate Your Stay
+                </h3>
+                <p style={{ color: '#737873', fontSize: '0.875rem', margin: '0 0 18px', lineHeight: 1.5 }}>
+                  Share your experience in <strong>{reviewingRes.roomTypeId?.name}</strong> (Ref:{' '}
+                  <strong>{reviewingRes.reservationReference}</strong>).
+                </p>
+
+                <form onSubmit={handleSubmitReview}>
+                  <div style={{ marginBottom: '16px' }}>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        color: '#737873',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.04em',
+                        marginBottom: '8px',
+                      }}
+                    >
+                      Star Rating
+                    </label>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setReviewRating(star)}
+                          style={{
+                            width: '42px',
+                            height: '42px',
+                            borderRadius: '8px',
+                            border: star <= reviewRating ? '1px solid #B18A52' : '1px solid #E7E6E0',
+                            backgroundColor: star <= reviewRating ? '#F8F7F3' : '#FFFFFF',
+                            color: star <= reviewRating ? '#B18A52' : '#D1D5DB',
+                            fontSize: '1.35rem',
+                            cursor: 'pointer',
+                            transition: 'all 0.12s ease',
+                          }}
+                          aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
+                        >
+                          ★
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div style={{ marginBottom: '16px' }}>
+                    <label
+                      htmlFor="review-comment"
+                      style={{
+                        display: 'block',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        color: '#737873',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.04em',
+                        marginBottom: '6px',
+                      }}
+                    >
+                      Your Review (Optional)
+                    </label>
+                    <textarea
+                      id="review-comment"
+                      rows={4}
+                      maxLength={600}
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                      placeholder="Tell future guests about the room comfort, cleanliness, and service..."
+                      style={{
+                        width: '100%',
+                        padding: '10px 12px',
+                        borderRadius: '6px',
+                        border: '1px solid #E7E6E0',
+                        fontSize: '0.875rem',
+                        color: '#292D2B',
+                        resize: 'vertical',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                  </div>
+
+                  {reviewError && <ErrorMessage message={reviewError} />}
+
+                  <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '16px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setReviewingRes(null)}
+                      disabled={reviewLoading}
+                      style={{
+                        padding: '9px 16px',
+                        backgroundColor: '#FFFFFF',
+                        color: '#292D2B',
+                        border: '1px solid #E7E6E0',
+                        borderRadius: '6px',
+                        fontWeight: 600,
+                        fontSize: '0.875rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={reviewLoading}
+                      style={{
+                        padding: '9px 18px',
+                        backgroundColor: reviewLoading ? '#737873' : '#294C3A',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '6px',
+                        fontWeight: 700,
+                        fontSize: '0.875rem',
+                        cursor: reviewLoading ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      {reviewLoading ? 'Submitting...' : 'Submit Review'}
+                    </button>
+                  </div>
+                </form>
               </motion.div>
             </motion.div>
           )}

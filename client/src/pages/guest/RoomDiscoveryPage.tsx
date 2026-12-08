@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import type { RoomType, AvailableRoomResult, AvailabilitySearchResponse, Reservation } from '../../types/index.js';
+import type { RoomType, AvailableRoomResult, AvailabilitySearchResponse, Reservation, RoomRatingSummary } from '../../types/index.js';
 import { api, ApiError } from '../../services/api.js';
 import { LoadingSpinner, ErrorMessage, EmptyState } from '../../components/common/Feedback.js';
 import { BookingModal } from '../../components/guest/BookingModal.js';
+import { RoomReviewsModal } from '../../components/guest/RoomReviewsModal.js';
 import { gsap, ScrollTrigger, createMotionContext } from '../../utils/motion.js';
 
 export const RoomDiscoveryPage: React.FC = () => {
@@ -37,6 +38,10 @@ export const RoomDiscoveryPage: React.FC = () => {
   const [selectedRoom, setSelectedRoom] = useState<RoomType | null>(null);
   const [selectedAvailableCount, setSelectedAvailableCount] = useState<number>(1);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+
+  // Open Ratings & Reviews Modal State
+  const [ratingSummary, setRatingSummary] = useState<Record<string, RoomRatingSummary>>({});
+  const [reviewsModalRoom, setReviewsModalRoom] = useState<RoomType | null>(null);
   const pageRef = useRef<HTMLDivElement | null>(null);
 
   // Fallback room photo
@@ -62,9 +67,19 @@ export const RoomDiscoveryPage: React.FC = () => {
     }
   }, []);
 
+  const fetchRatingSummary = useCallback(async () => {
+    try {
+      const res = await api.get<{ success: boolean; data: Record<string, RoomRatingSummary> }>('/reviews/summary');
+      setRatingSummary(res.data || {});
+    } catch {
+      // Non-blocking: catalog still renders cleanly without ratings
+    }
+  }, []);
+
   useEffect(() => {
     fetchAllRooms();
-  }, [fetchAllRooms]);
+    fetchRatingSummary();
+  }, [fetchAllRooms, fetchRatingSummary]);
 
   // Hero and floating search bar entrance
   useEffect(() => {
@@ -487,9 +502,46 @@ export const RoomDiscoveryPage: React.FC = () => {
                     {/* Center: Details & Amenities */}
                     <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                       <div>
-                        <h3 style={{ fontSize: '1.1875rem', fontWeight: 800, color: '#292D2B', margin: '0 0 6px', letterSpacing: '-0.02em' }}>
-                          {item.roomType.name}
-                        </h3>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '6px' }}>
+                          <h3 style={{ fontSize: '1.1875rem', fontWeight: 800, color: '#292D2B', margin: 0, letterSpacing: '-0.02em' }}>
+                            {item.roomType.name}
+                          </h3>
+                          {(() => {
+                            const sum = ratingSummary[item.roomType._id];
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setReviewsModalRoom(item.roomType)}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '3px 8px',
+                                  borderRadius: '999px',
+                                  backgroundColor: '#F8F7F3',
+                                  border: '1px solid #E7E6E0',
+                                  color: '#292D2B',
+                                  fontSize: '0.75rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  whiteSpace: 'nowrap',
+                                  flexShrink: 0,
+                                }}
+                                title="View guest reviews"
+                              >
+                                <span style={{ color: '#B18A52' }}>★</span>
+                                {sum && sum.reviewCount > 0 ? (
+                                  <>
+                                    <span>{sum.averageRating.toFixed(1)}</span>
+                                    <span style={{ color: '#737873', fontWeight: 500 }}>({sum.reviewCount})</span>
+                                  </>
+                                ) : (
+                                  <span style={{ color: '#737873', fontWeight: 600 }}>New</span>
+                                )}
+                              </button>
+                            );
+                          })()}
+                        </div>
                         <p style={{ color: '#737873', fontSize: '0.875rem', lineHeight: 1.5, margin: '0 0 12px' }}>
                           {item.roomType.description}
                         </p>
@@ -632,9 +684,46 @@ export const RoomDiscoveryPage: React.FC = () => {
 
                   <div style={{ padding: '20px', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                     <div>
-                      <h3 style={{ fontSize: '1.1875rem', fontWeight: 800, color: '#292D2B', margin: '0 0 6px', letterSpacing: '-0.02em' }}>
-                        {room.name}
-                      </h3>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '6px' }}>
+                        <h3 style={{ fontSize: '1.1875rem', fontWeight: 800, color: '#292D2B', margin: 0, letterSpacing: '-0.02em' }}>
+                          {room.name}
+                        </h3>
+                        {(() => {
+                          const sum = ratingSummary[room._id];
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setReviewsModalRoom(room)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '3px 8px',
+                                borderRadius: '999px',
+                                backgroundColor: '#F8F7F3',
+                                border: '1px solid #E7E6E0',
+                                color: '#292D2B',
+                                fontSize: '0.75rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
+                              }}
+                              title="View guest reviews"
+                            >
+                              <span style={{ color: '#B18A52' }}>★</span>
+                              {sum && sum.reviewCount > 0 ? (
+                                <>
+                                  <span>{sum.averageRating.toFixed(1)}</span>
+                                  <span style={{ color: '#737873', fontWeight: 500 }}>({sum.reviewCount})</span>
+                                </>
+                              ) : (
+                                <span style={{ color: '#737873', fontWeight: 600 }}>New</span>
+                              )}
+                            </button>
+                          );
+                        })()}
+                      </div>
                       <p style={{ color: '#737873', fontSize: '0.875rem', lineHeight: 1.5, margin: '0 0 12px' }}>
                         {room.description}
                       </p>
@@ -702,6 +791,13 @@ export const RoomDiscoveryPage: React.FC = () => {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSuccess={handleBookingSuccess}
+      />
+
+      {/* OPEN RATINGS & GUEST REVIEWS MODAL */}
+      <RoomReviewsModal
+        room={reviewsModalRoom}
+        isOpen={Boolean(reviewsModalRoom)}
+        onClose={() => setReviewsModalRoom(null)}
       />
     </div>
   );
