@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { Reservation, PaginatedResponse } from '../../types/index.js';
 import { api, ApiError } from '../../services/api.js';
 import { StatusBadge } from '../../components/common/StatusBadge.js';
@@ -223,8 +224,12 @@ export const MyReservationsPage: React.FC = () => {
               const isCancellable = res.status === 'Confirmed' || res.status === 'Pending';
 
               return (
-                <div
+                <motion.div
                   key={res._id}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  whileHover={{ y: -2 }}
+                  transition={{ duration: 0.24, ease: 'easeOut' }}
                   style={{
                     backgroundColor: '#FFFFFF',
                     borderRadius: '8px',
@@ -358,7 +363,7 @@ export const MyReservationsPage: React.FC = () => {
                       </button>
                     </div>
                   )}
-                </div>
+                </motion.div>
               );
             })}
 
@@ -372,31 +377,41 @@ export const MyReservationsPage: React.FC = () => {
         )}
 
         {/* Cancellation Confirmation Modal */}
-        {cancellingRes && (
-          <div
-            style={{
-              position: 'fixed',
-              inset: 0,
-              backgroundColor: 'rgba(41, 45, 43, 0.7)',
-              backdropFilter: 'blur(3px)',
-              zIndex: 110,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '16px',
-            }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !cancelLoading) setCancellingRes(null);
-            }}
-          >
-            <div
-              className="modal-container"
+        <AnimatePresence>
+          {cancellingRes && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
               style={{
-                maxWidth: '460px',
-                padding: '24px',
-                boxShadow: '0 20px 25px -5px rgba(41, 45, 43, 0.1)',
+                position: 'fixed',
+                inset: 0,
+                backgroundColor: 'rgba(41, 45, 43, 0.7)',
+                backdropFilter: 'blur(3px)',
+                zIndex: 110,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '16px',
+              }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget && !cancelLoading) setCancellingRes(null);
               }}
             >
+              <motion.div
+                data-lenis-prevent
+                initial={{ opacity: 0, y: 14, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                transition={{ duration: 0.22, ease: 'easeOut' }}
+                className="modal-container"
+                style={{
+                  maxWidth: '460px',
+                  padding: '24px',
+                  boxShadow: '0 20px 25px -5px rgba(41, 45, 43, 0.1)',
+                }}
+              >
               <div style={{ textAlign: 'center', marginBottom: '16px' }}>
                 <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#991b1b', margin: 0 }}>
                   Cancel Reservation?
@@ -463,9 +478,10 @@ export const MyReservationsPage: React.FC = () => {
                   {cancelLoading ? 'Cancelling...' : 'Yes, Cancel Booking'}
                 </button>
               </div>
-            </div>
-          </div>
-        )}
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import { useAuth } from './AuthContext.js';
 import { api } from '../services/api.js';
 
@@ -104,11 +105,16 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   return (
     <SocketContext.Provider value={{ socket, isConnected, unreadMessages, refreshUnreadCount }}>
       {children}
-      {toasts.length > 0 && (
-        <div className="socket-toast-stack">
+      <div className="socket-toast-stack">
+        <AnimatePresence>
           {toasts.map((toast) => (
-            <div
+            <motion.div
               key={toast.id}
+              layout
+              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 24, scale: 0.95 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
               onClick={() => {
                 setToasts((prev) => prev.filter((t) => t.id !== toast.id));
                 if (toast.url) {
@@ -150,10 +156,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               <div style={{ fontSize: '0.75rem', color: '#292D2B', marginTop: '4px', lineHeight: 1.4 }}>
                 {toast.body}
               </div>
-            </div>
+            </motion.div>
           ))}
-        </div>
-      )}
+        </AnimatePresence>
+      </div>
     </SocketContext.Provider>
   );
 };

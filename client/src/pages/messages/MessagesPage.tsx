@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { motion } from 'motion/react';
 import { useAuth } from '../../context/AuthContext.js';
 import { useSocket } from '../../context/SocketContext.js';
 import { api, ApiError } from '../../services/api.js';
@@ -431,8 +432,11 @@ export const MessagesPage: React.FC = () => {
                 messages.map((msg) => {
                   const isMine = msg.senderId === user?.id;
                   return (
-                    <div
+                    <motion.div
                       key={msg._id}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18, ease: 'easeOut' }}
                       className="messages-bubble-group"
                       style={{
                         alignSelf: isMine ? 'flex-end' : 'flex-start',
@@ -461,7 +465,7 @@ export const MessagesPage: React.FC = () => {
                       >
                         {msg.body}
                       </div>
-                    </div>
+                    </motion.div>
                   );
                 })
               )}

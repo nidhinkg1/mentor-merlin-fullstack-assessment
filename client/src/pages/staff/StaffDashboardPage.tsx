@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { motion } from 'motion/react';
 import type { DashboardStats, Reservation, PaginatedResponse, ReservationStatus } from '../../types/index.js';
 import { api, ApiError } from '../../services/api.js';
 import { StatCard } from '../../components/common/StatCard.js';
@@ -287,70 +288,49 @@ export const StaffDashboardPage: React.FC = () => {
 
         {/* Tab Navigation */}
         <div className="subnav-tabs" style={{ borderBottom: '1px solid #E7E6E0', marginBottom: '24px' }}>
-          <button
-            onClick={() => setActiveTab('overview')}
-            style={{
-              padding: '10px 18px',
-              fontWeight: 700,
-              fontSize: '0.875rem',
-              border: 'none',
-              borderBottom: activeTab === 'overview' ? '2px solid #294C3A' : '2px solid transparent',
-              color: activeTab === 'overview' ? '#294C3A' : '#737873',
-              backgroundColor: 'transparent',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            Operations Overview
-          </button>
-          <button
-            onClick={() => setActiveTab('arrivals')}
-            style={{
-              padding: '10px 18px',
-              fontWeight: 700,
-              fontSize: '0.875rem',
-              border: 'none',
-              borderBottom: activeTab === 'arrivals' ? '2px solid #294C3A' : '2px solid transparent',
-              color: activeTab === 'arrivals' ? '#294C3A' : '#737873',
-              backgroundColor: 'transparent',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            Today's Arrivals ({stats?.todayArrivalsCount || 0})
-          </button>
-          <button
-            onClick={() => setActiveTab('departures')}
-            style={{
-              padding: '10px 18px',
-              fontWeight: 700,
-              fontSize: '0.875rem',
-              border: 'none',
-              borderBottom: activeTab === 'departures' ? '2px solid #294C3A' : '2px solid transparent',
-              color: activeTab === 'departures' ? '#294C3A' : '#737873',
-              backgroundColor: 'transparent',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            Today's Departures ({stats?.todayDeparturesCount || 0})
-          </button>
-          <button
-            onClick={() => setActiveTab('reservations')}
-            style={{
-              padding: '10px 18px',
-              fontWeight: 700,
-              fontSize: '0.875rem',
-              border: 'none',
-              borderBottom: activeTab === 'reservations' ? '2px solid #294C3A' : '2px solid transparent',
-              color: activeTab === 'reservations' ? '#294C3A' : '#737873',
-              backgroundColor: 'transparent',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            Front Desk Master Register
-          </button>
+          {(
+            [
+              { id: 'overview', label: 'Operations Overview' },
+              { id: 'arrivals', label: `Today's Arrivals (${stats?.todayArrivalsCount || 0})` },
+              { id: 'departures', label: `Today's Departures (${stats?.todayDeparturesCount || 0})` },
+              { id: 'reservations', label: 'Front Desk Master Register' },
+            ] as const
+          ).map((tab) => {
+            const isTabActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                style={{
+                  position: 'relative',
+                  padding: '10px 18px',
+                  fontWeight: 700,
+                  fontSize: '0.875rem',
+                  border: 'none',
+                  color: isTabActive ? '#294C3A' : '#737873',
+                  backgroundColor: 'transparent',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                {tab.label}
+                {isTabActive && (
+                  <motion.div
+                    layoutId="staff-tab-indicator"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: '2px',
+                      backgroundColor: '#294C3A',
+                    }}
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {/* TAB CONTENT: Overview (Arrivals & Departures Split View) */}

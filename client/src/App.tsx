@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext.js';
 import { SocketProvider } from './context/SocketContext.js';
 import { SmoothScrollProvider } from './context/SmoothScrollContext.js';
@@ -166,7 +167,8 @@ const GuestRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
-      <SmoothScrollProvider>
+      <MotionConfig reducedMotion="user">
+        <SmoothScrollProvider>
         <AuthProvider>
           <SocketProvider>
           <Navbar />
@@ -222,7 +224,8 @@ export const App: React.FC = () => {
           </Routes>
           </SocketProvider>
         </AuthProvider>
-      </SmoothScrollProvider>
+        </SmoothScrollProvider>
+      </MotionConfig>
     </BrowserRouter>
   );
 };

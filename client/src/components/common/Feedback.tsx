@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 
 export const LoadingSpinner: React.FC<{ message?: string }> = ({ message = 'Loading...' }) => (
   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '48px 16px' }}>
@@ -22,7 +23,10 @@ export const ErrorMessage: React.FC<{
   onRetry?: () => void;
   onDismiss?: () => void;
 }> = ({ message, onRetry, onDismiss }) => (
-  <div
+  <motion.div
+    initial={{ opacity: 0, y: 6 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: 0.2, ease: 'easeOut' }}
     style={{
       backgroundColor: '#fef2f2',
       border: '1px solid #fecaca',
@@ -74,7 +78,7 @@ export const ErrorMessage: React.FC<{
         </button>
       )}
     </div>
-  </div>
+  </motion.div>
 );
 
 export const EmptyState: React.FC<{
@@ -83,7 +87,10 @@ export const EmptyState: React.FC<{
   actionLabel?: string;
   onAction?: () => void;
 }> = ({ title, description, actionLabel, onAction }) => (
-  <div
+  <motion.div
+    initial={{ opacity: 0, y: 8 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: 0.24, ease: 'easeOut' }}
     style={{
       padding: '48px 24px',
       textAlign: 'center',
@@ -119,5 +126,5 @@ export const EmptyState: React.FC<{
         {actionLabel}
       </button>
     )}
-  </div>
+  </motion.div>
 );
