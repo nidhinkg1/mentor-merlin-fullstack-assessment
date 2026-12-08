@@ -280,7 +280,7 @@ export const MessagesPage: React.FC = () => {
                 />
               </div>
 
-              <div style={{ overflowY: 'auto', flex: 1 }}>
+              <div data-lenis-prevent style={{ overflowY: 'auto', flex: 1 }}>
                 {conversations.length === 0 ? (
                   <div style={{ padding: '24px 16px', textAlign: 'center', color: '#737873', fontSize: '0.8125rem' }}>
                     No guest messages yet.
@@ -404,6 +404,7 @@ export const MessagesPage: React.FC = () => {
 
             {/* Message History */}
             <div
+              data-lenis-prevent
               style={{
                 flex: 1,
                 overflowY: 'auto',

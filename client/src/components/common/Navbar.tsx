@@ -415,7 +415,7 @@ export const Navbar: React.FC = () => {
       />
 
       {/* Mobile Slide-Out Drawer */}
-      <div className={`mobile-drawer ${isMobileOpen ? 'open' : ''}`}>
+      <div className={`mobile-drawer ${isMobileOpen ? 'open' : ''}`} data-lenis-prevent>
         {/* Drawer Header */}
         <div
           style={{

@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import type { RoomType, Reservation } from '../../types/index.js';
 import { useAuth } from '../../context/AuthContext.js';
+import { useSmoothScroll } from '../../context/SmoothScrollContext.js';
 import { api, ApiError } from '../../services/api.js';
+import { gsap, createMotionContext } from '../../utils/motion.js';
 
 interface BookingModalProps {
   room: RoomType | null;
@@ -30,7 +32,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onSuccess,
 }) => {
   const { user } = useAuth();
+  const { stopScroll, startScroll } = useSmoothScroll();
   const navigate = useNavigate();
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
 
   const [roomCount, setRoomCount] = useState<number>(initialRoomCount);
   const [guestCount, setGuestCount] = useState<number>(initialGuestCount);
@@ -38,6 +43,31 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmedReservation, setConfirmedReservation] = useState<Reservation | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !room) return;
+    stopScroll();
+    const cleanup = createMotionContext(backdropRef, () => {
+      if (backdropRef.current) {
+        gsap.fromTo(
+          backdropRef.current,
+          { opacity: 0 },
+          { opacity: 1, duration: 0.2, ease: 'power2.out', clearProps: 'opacity' }
+        );
+      }
+      if (modalRef.current) {
+        gsap.fromTo(
+          modalRef.current,
+          { opacity: 0, y: 14, scale: 0.97 },
+          { opacity: 1, y: 0, scale: 1, duration: 0.28, ease: 'power3.out', clearProps: 'transform,opacity' }
+        );
+      }
+    });
+    return () => {
+      cleanup();
+      startScroll();
+    };
+  }, [isOpen, room, stopScroll, startScroll]);
 
   if (!isOpen || !room) return null;
 
@@ -112,6 +142,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   return (
     <div
+      ref={backdropRef}
       style={{
         position: 'fixed',
         inset: 0,
@@ -128,7 +159,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       }}
     >
       <div
+        ref={modalRef}
         className="modal-container"
+        data-lenis-prevent
         style={{
           boxShadow: '0 20px 25px -5px rgba(41, 45, 43, 0.15)',
         }}

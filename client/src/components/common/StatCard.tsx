@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { gsap, createMotionContext } from '../../utils/motion.js';
 
 interface StatCardProps {
   title: string;
@@ -26,9 +27,51 @@ export const StatCard: React.FC<StatCardProps> = ({
   };
 
   const accentColor = accentColors[variant] || '#294C3A';
+  const valueRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = valueRef.current;
+    if (!el) return;
+    const rawStr = String(value);
+    const match = rawStr.match(/^(\d+(?:\.\d+)?)(.*)$/);
+    if (!match) {
+      el.textContent = rawStr;
+      return;
+    }
+
+    const targetNum = parseFloat(match[1] || '0');
+    const suffix = match[2] || '';
+    const decimals = (match[1] || '').includes('.') ? (match[1] || '').split('.')[1]?.length || 0 : 0;
+
+    if (targetNum === 0) {
+      el.textContent = rawStr;
+      return;
+    }
+
+    const counter = { val: 0 };
+    return createMotionContext(valueRef, () => {
+      gsap.to(counter, {
+        val: targetNum,
+        duration: 0.75,
+        ease: 'power2.out',
+        onUpdate: () => {
+          if (valueRef.current) {
+            valueRef.current.textContent = `${counter.val.toFixed(decimals)}${suffix}`;
+          }
+        },
+        onComplete: () => {
+          if (valueRef.current) {
+            valueRef.current.textContent = rawStr;
+          }
+        },
+      });
+    });
+  }, [value]);
 
   return (
     <div
+      className="stat-card-surface"
+      data-kpi-card
       style={{
         backgroundColor: '#FFFFFF',
         border: '1px solid #E7E6E0',
@@ -81,6 +124,7 @@ export const StatCard: React.FC<StatCardProps> = ({
       </div>
 
       <div
+        ref={valueRef}
         style={{
           marginTop: '10px',
           fontSize: '1.875rem',

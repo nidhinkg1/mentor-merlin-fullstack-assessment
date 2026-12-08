@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { DashboardStats, Reservation, PaginatedResponse, ReservationStatus } from '../../types/index.js';
 import { api, ApiError } from '../../services/api.js';
 import { StatCard } from '../../components/common/StatCard.js';
 import { StatusBadge } from '../../components/common/StatusBadge.js';
 import { Pagination } from '../../components/common/Pagination.js';
 import { LoadingSpinner, ErrorMessage, EmptyState } from '../../components/common/Feedback.js';
+import { gsap, createMotionContext } from '../../utils/motion.js';
 
 type DashboardTab = 'overview' | 'arrivals' | 'departures' | 'reservations';
 
@@ -42,6 +43,33 @@ export const StaffDashboardPage: React.FC = () => {
   // Action status / feedback
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (statsLoading || !stats) return;
+    return createMotionContext(pageRef, () => {
+      gsap.from('[data-kpi-card]', {
+        y: 12,
+        opacity: 0,
+        duration: 0.38,
+        stagger: 0.05,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+      });
+    });
+  }, [statsLoading, Boolean(stats)]);
+
+  useEffect(() => {
+    return createMotionContext(pageRef, () => {
+      gsap.from('[data-tab-panel]', {
+        y: 8,
+        opacity: 0,
+        duration: 0.24,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+      });
+    });
+  }, [activeTab]);
 
   // Fetch Dashboard Stats
   const fetchStats = useCallback(async () => {
@@ -149,7 +177,7 @@ export const StaffDashboardPage: React.FC = () => {
   };
 
   return (
-    <div style={{ backgroundColor: '#F8F7F3', minHeight: 'calc(100vh - 66px)', padding: '32px 20px 60px' }}>
+    <div ref={pageRef} style={{ backgroundColor: '#F8F7F3', minHeight: 'calc(100vh - 66px)', padding: '32px 20px 60px' }}>
       <div style={{ maxWidth: '1280px', margin: '0 auto' }}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '28px', flexWrap: 'wrap', gap: '14px' }}>
@@ -326,6 +354,7 @@ export const StaffDashboardPage: React.FC = () => {
         </div>
 
         {/* TAB CONTENT: Overview (Arrivals & Departures Split View) */}
+        <div key={activeTab} data-tab-panel>
         {activeTab === 'overview' && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: '24px' }}>
             {/* Quick Arrivals Panel */}
@@ -686,6 +715,7 @@ export const StaffDashboardPage: React.FC = () => {
             )}
           </div>
         )}
+        </div>
       </div>
     </div>
   );

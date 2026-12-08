@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { RoomType, DashboardStats, Reservation, PaginatedResponse, CreateRoomInput, UpdateRoomInput } from '../../types/index.js';
 import { api, ApiError } from '../../services/api.js';
 import { StatusBadge } from '../../components/common/StatusBadge.js';
 import { Pagination } from '../../components/common/Pagination.js';
 import { LoadingSpinner, ErrorMessage } from '../../components/common/Feedback.js';
+import { gsap, createMotionContext } from '../../utils/motion.js';
 
 type AdminTab = 'overview' | 'rooms' | 'reservations' | 'system';
 
@@ -23,6 +24,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [editingRoom, setEditingRoom] = useState<RoomType | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
+  const pageRef = useRef<HTMLDivElement | null>(null);
 
   // Create Room Form State
   const [newRoom, setNewRoom] = useState<CreateRoomInput>({
@@ -194,8 +196,34 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (statsLoading || !stats) return;
+    return createMotionContext(pageRef, () => {
+      gsap.from('[data-kpi-card]', {
+        y: 12,
+        opacity: 0,
+        duration: 0.38,
+        stagger: 0.06,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+      });
+    });
+  }, [statsLoading, Boolean(stats)]);
+
+  useEffect(() => {
+    return createMotionContext(pageRef, () => {
+      gsap.from('[data-tab-panel]', {
+        y: 8,
+        opacity: 0,
+        duration: 0.24,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+      });
+    });
+  }, [activeTab]);
+
   return (
-    <div style={{ backgroundColor: '#F8F7F3', minHeight: 'calc(100vh - 66px)', fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
+    <div ref={pageRef} style={{ backgroundColor: '#F8F7F3', minHeight: 'calc(100vh - 66px)', fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
       {/* Executive Admin Top Header */}
       <div style={{ backgroundColor: '#294C3A', borderBottom: '1px solid #1f3a2c', color: '#ffffff', padding: '18px 24px' }}>
         <div style={{ maxWidth: '1360px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
@@ -293,6 +321,7 @@ export const AdminDashboardPage: React.FC = () => {
         {error && <ErrorMessage message={error} onDismiss={() => setError(null)} />}
 
         {/* TAB 1: EXECUTIVE OVERVIEW */}
+        <div key={activeTab} data-tab-panel>
         {activeTab === 'overview' && (
           <div>
             {statsLoading ? (
@@ -301,7 +330,7 @@ export const AdminDashboardPage: React.FC = () => {
               <div>
                 {/* 4 Key Portfolio Stat Cards */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', marginBottom: '28px' }}>
-                  <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E7E6E0', borderTop: '3px solid #294C3A', borderRadius: '8px', padding: '20px', boxShadow: '0 1px 3px rgba(41, 45, 43, 0.04)' }}>
+                  <div className="stat-card-surface" data-kpi-card style={{ backgroundColor: '#FFFFFF', border: '1px solid #E7E6E0', borderTop: '3px solid #294C3A', borderRadius: '8px', padding: '20px', boxShadow: '0 1px 3px rgba(41, 45, 43, 0.04)' }}>
                     <div style={{ color: '#737873', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                       Total Portfolio Inventory
                     </div>
@@ -313,7 +342,7 @@ export const AdminDashboardPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E7E6E0', borderTop: '3px solid #B18A52', borderRadius: '8px', padding: '20px', boxShadow: '0 1px 3px rgba(41, 45, 43, 0.04)' }}>
+                  <div className="stat-card-surface" data-kpi-card style={{ backgroundColor: '#FFFFFF', border: '1px solid #E7E6E0', borderTop: '3px solid #B18A52', borderRadius: '8px', padding: '20px', boxShadow: '0 1px 3px rgba(41, 45, 43, 0.04)' }}>
                     <div style={{ color: '#737873', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                       Currently Occupied Rooms
                     </div>
@@ -325,7 +354,7 @@ export const AdminDashboardPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E7E6E0', borderTop: '3px solid #78866B', borderRadius: '8px', padding: '20px', boxShadow: '0 1px 3px rgba(41, 45, 43, 0.04)' }}>
+                  <div className="stat-card-surface" data-kpi-card style={{ backgroundColor: '#FFFFFF', border: '1px solid #E7E6E0', borderTop: '3px solid #78866B', borderRadius: '8px', padding: '20px', boxShadow: '0 1px 3px rgba(41, 45, 43, 0.04)' }}>
                     <div style={{ color: '#737873', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                       Available Rooms Tonight
                     </div>
@@ -337,7 +366,7 @@ export const AdminDashboardPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E7E6E0', borderTop: '3px solid #292D2B', borderRadius: '8px', padding: '20px', boxShadow: '0 1px 3px rgba(41, 45, 43, 0.04)' }}>
+                  <div className="stat-card-surface" data-kpi-card style={{ backgroundColor: '#FFFFFF', border: '1px solid #E7E6E0', borderTop: '3px solid #292D2B', borderRadius: '8px', padding: '20px', boxShadow: '0 1px 3px rgba(41, 45, 43, 0.04)' }}>
                     <div style={{ color: '#737873', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                       Live Occupancy Rate
                     </div>
@@ -719,6 +748,7 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {/* EDIT ROOM MODAL */}

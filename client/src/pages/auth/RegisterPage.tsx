@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.js';
+import { gsap, createMotionContext } from '../../utils/motion.js';
 
 export const RegisterPage: React.FC = () => {
   const [name, setName] = useState('');
@@ -12,6 +13,21 @@ export const RegisterPage: React.FC = () => {
 
   const { register } = useAuth();
   const navigate = useNavigate();
+  const cardRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return createMotionContext(cardRef, () => {
+      if (cardRef.current) {
+        gsap.from(cardRef.current, {
+          y: 16,
+          opacity: 0,
+          duration: 0.42,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+        });
+      }
+    });
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,7 +67,7 @@ export const RegisterPage: React.FC = () => {
         fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
       }}
     >
-      <div className="auth-card">
+      <div ref={cardRef} className="auth-card">
         <div style={{ textAlign: 'center', marginBottom: '28px' }}>
           <span
             style={{

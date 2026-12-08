@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.js';
 import { SocketProvider } from './context/SocketContext.js';
+import { SmoothScrollProvider } from './context/SmoothScrollContext.js';
 import { Navbar } from './components/common/Navbar.js';
 import { LoginPage } from './pages/auth/LoginPage.js';
 import { RegisterPage } from './pages/auth/RegisterPage.js';
@@ -165,8 +166,9 @@ const GuestRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <SocketProvider>
+      <SmoothScrollProvider>
+        <AuthProvider>
+          <SocketProvider>
           <Navbar />
           <Routes>
             {/* 1. Guest-Facing Experience (Agoda-Inspired) */}
@@ -218,8 +220,9 @@ export const App: React.FC = () => {
             {/* Catch-all fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </SocketProvider>
-      </AuthProvider>
+          </SocketProvider>
+        </AuthProvider>
+      </SmoothScrollProvider>
     </BrowserRouter>
   );
 };

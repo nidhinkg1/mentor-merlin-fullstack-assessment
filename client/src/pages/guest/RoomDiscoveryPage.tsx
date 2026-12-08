@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { RoomType, AvailableRoomResult, AvailabilitySearchResponse, Reservation } from '../../types/index.js';
 import { api, ApiError } from '../../services/api.js';
 import { LoadingSpinner, ErrorMessage, EmptyState } from '../../components/common/Feedback.js';
 import { BookingModal } from '../../components/guest/BookingModal.js';
+import { gsap, ScrollTrigger, createMotionContext } from '../../utils/motion.js';
 
 export const RoomDiscoveryPage: React.FC = () => {
   // Format today's date in YYYY-MM-DD
@@ -36,6 +37,7 @@ export const RoomDiscoveryPage: React.FC = () => {
   const [selectedRoom, setSelectedRoom] = useState<RoomType | null>(null);
   const [selectedAvailableCount, setSelectedAvailableCount] = useState<number>(1);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const pageRef = useRef<HTMLDivElement | null>(null);
 
   // Fallback room photo
   const defaultRoomImage = 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80';
@@ -63,6 +65,74 @@ export const RoomDiscoveryPage: React.FC = () => {
   useEffect(() => {
     fetchAllRooms();
   }, [fetchAllRooms]);
+
+  // Hero and floating search bar entrance
+  useEffect(() => {
+    return createMotionContext(pageRef, () => {
+      gsap.from('[data-hero-animate]', {
+        y: 16,
+        opacity: 0,
+        duration: 0.5,
+        stagger: 0.08,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      });
+      gsap.from('.search-floating-wrapper', {
+        y: 14,
+        opacity: 0,
+        duration: 0.45,
+        delay: 0.16,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      });
+      gsap.to('[data-hero-bg]', {
+        yPercent: 18,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: '[data-hero-section]',
+          start: 'top top',
+          end: 'bottom top',
+          scrub: true,
+        },
+      });
+      gsap.to('[data-hero-content]', {
+        y: -22,
+        opacity: 0.35,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: '[data-hero-section]',
+          start: 'top top',
+          end: 'bottom top',
+          scrub: true,
+        },
+      });
+    });
+  }, []);
+
+  // ScrollTrigger reveal for room cards
+  useEffect(() => {
+    if (loading || searchLoading) return;
+    return createMotionContext(pageRef, () => {
+      const cards = gsap.utils.toArray<HTMLElement>('.room-card-responsive');
+      if (cards.length === 0) return;
+      gsap.set(cards, { opacity: 0, y: 18 });
+      ScrollTrigger.batch(cards, {
+        start: 'top 92%',
+        once: true,
+        onEnter: (batch) => {
+          gsap.to(batch, {
+            opacity: 1,
+            y: 0,
+            duration: 0.45,
+            stagger: 0.07,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity',
+          });
+        },
+      });
+      ScrollTrigger.refresh();
+    });
+  }, [loading, searchLoading, allRooms.length, searchResults]);
 
   // Execute Availability Search
   const handleSearch = async (e?: React.FormEvent) => {
@@ -126,15 +196,14 @@ export const RoomDiscoveryPage: React.FC = () => {
   };
 
   return (
-    <div style={{ backgroundColor: '#F8F7F3', minHeight: 'calc(100vh - 66px)', paddingBottom: '60px' }}>
+    <div ref={pageRef} style={{ backgroundColor: '#F8F7F3', minHeight: 'calc(100vh - 66px)', paddingBottom: '60px' }}>
       {/* AGODA-INSPIRED HERO BANNER WITH REFINED FOREST GREEN TONE */}
       <div
+        data-hero-section
         style={{
           position: 'relative',
           minHeight: '340px',
-          backgroundImage: `linear-gradient(rgba(41, 76, 58, 0.72), rgba(31, 58, 44, 0.88)), url("https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1920&q=80")`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
+          overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'center',
@@ -144,8 +213,21 @@ export const RoomDiscoveryPage: React.FC = () => {
           color: '#FFFFFF',
         }}
       >
-        <div style={{ maxWidth: '820px', width: '100%' }}>
+        <div
+          data-hero-bg
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: '-15% 0',
+            backgroundImage: `linear-gradient(rgba(41, 76, 58, 0.72), rgba(31, 58, 44, 0.88)), url("https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1920&q=80")`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            willChange: 'transform',
+          }}
+        />
+        <div data-hero-content style={{ position: 'relative', zIndex: 1, maxWidth: '820px', width: '100%' }}>
           <div
+            data-hero-animate
             style={{
               display: 'inline-block',
               backgroundColor: 'rgba(255, 255, 255, 0.15)',
@@ -163,10 +245,10 @@ export const RoomDiscoveryPage: React.FC = () => {
           >
             ★ 5-Star Luxury Resort & Residences ★
           </div>
-          <h1 className="hero-title">
+          <h1 data-hero-animate className="hero-title">
             Mentor Merlin Hotel & Resort
           </h1>
-          <p className="hero-subtitle">
+          <p data-hero-animate className="hero-subtitle">
             Guaranteed lowest rates, verified real-time room inventory, and instant reservation confirmation.
           </p>
         </div>
