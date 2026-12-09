@@ -50,24 +50,12 @@ export const RoomDiscoveryPage: React.FC = () => {
     () => sessionStorage.getItem('mm_claimed_promo_code') || ''
   );
   const [promoClaimNotice, setPromoClaimNotice] = useState<string | null>(null);
-  const [openFaqSet, setOpenFaqSet] = useState<Set<number>>(() => new Set([0]));
+  const [activeFaqIndex, setActiveFaqIndex] = useState<number | null>(0);
   const pageRef = useRef<HTMLElement | null>(null);
   const { scrollToTarget } = useSmoothScroll();
 
   const toggleFaqItem = (index: number) => {
-    setOpenFaqSet((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) {
-        next.delete(index);
-      } else {
-        next.add(index);
-      }
-      return next;
-    });
-  };
-
-  const toggleAllFaqs = () => {
-    setOpenFaqSet((prev) => (prev.size === 7 ? new Set() : new Set([0, 1, 2, 3, 4, 5, 6])));
+    setActiveFaqIndex((prev) => (prev === index ? null : index));
   };
 
   const handleLenisAnchorClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
@@ -1227,24 +1215,6 @@ export const RoomDiscoveryPage: React.FC = () => {
               >
                 ↑ Rooms
               </a>
-              <button
-                type="button"
-                onClick={toggleAllFaqs}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  padding: '7px 12px',
-                  borderRadius: '7px',
-                  backgroundColor: '#faf5ed',
-                  border: '1px solid #e8dbc5',
-                  color: '#9c7642',
-                  fontSize: '0.8125rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {openFaqSet.size === 7 ? 'Collapse All' : 'Expand All (7)'}
-              </button>
             </div>
           </div>
 
@@ -1308,7 +1278,7 @@ export const RoomDiscoveryPage: React.FC = () => {
                   'Online card payment processing and automated refund transactions are not currently supported in this booking portal; stay totals are calculated in USD ($) and stored on your confirmation record. Signed-in guests can view active offers via the Offers button in the navigation bar or enter an eligible Promo or VIP Code inside the reservation modal before confirming, validated against stay rules such as minimum nights, minimum subtotal, validity window, and redemption limits.',
               },
             ].map((item, idx) => {
-              const isOpen = openFaqSet.has(idx);
+              const isOpen = activeFaqIndex === idx;
               const panelId = `faq-answer-${idx + 1}`;
               return (
                 <motion.div
