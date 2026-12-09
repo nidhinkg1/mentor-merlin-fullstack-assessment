@@ -1030,41 +1030,59 @@ export const RoomDiscoveryPage: React.FC = () => {
         }}
       >
         <div
+          className="faq-split-layout"
           style={{
             backgroundColor: '#FFFFFF',
-            borderRadius: '10px',
+            borderRadius: '12px',
             border: '1px solid #E7E6E0',
-            boxShadow: '0 2px 6px rgba(41, 45, 43, 0.04)',
-            padding: '28px 24px',
+            boxShadow: '0 2px 8px rgba(41, 45, 43, 0.04)',
+            padding: '32px 28px',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
-            <div>
-              <h2
-                id="booking-faq-heading"
-                style={{
-                  fontSize: '1.375rem',
-                  fontWeight: 800,
-                  color: '#292D2B',
-                  margin: 0,
-                  letterSpacing: '-0.02em',
-                }}
-              >
-                Booking Information &amp; Frequently Asked Questions
-              </h2>
-              <p style={{ color: '#737873', fontSize: '0.875rem', marginTop: '4px' }}>
-                Clear details on availability checks, direct reservation confirmation, stay limits, room capacity, and cancellation rules.
-              </p>
+          {/* Left Column: Section Heading, Overview & Quick Navigation */}
+          <div>
+            <div
+              style={{
+                fontSize: '0.6875rem',
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.09em',
+                color: '#B18A52',
+                marginBottom: '6px',
+              }}
+            >
+              Guest Help &amp; Policies
             </div>
-            <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
+            <h2
+              id="booking-faq-heading"
+              style={{
+                fontSize: '1.45rem',
+                fontWeight: 800,
+                color: '#292D2B',
+                margin: 0,
+                lineHeight: 1.25,
+                letterSpacing: '-0.02em',
+              }}
+            >
+              Booking Information &amp; Frequently Asked Questions
+            </h2>
+            <p style={{ color: '#737873', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '10px', marginBottom: '18px' }}>
+              Everything you need to know about checking real-time availability, instant confirmation, room occupancy, facilities, and cancellation rules.
+            </p>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <a
                 href="#check-availability"
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  padding: '7px 13px',
+                  borderRadius: '6px',
+                  backgroundColor: '#f0f4f1',
+                  border: '1px solid #d0ded5',
                   color: '#294C3A',
                   fontSize: '0.8125rem',
                   fontWeight: 700,
-                  textDecoration: 'underline',
-                  textUnderlineOffset: '3px',
+                  textDecoration: 'none',
                 }}
               >
                 ↑ Check Availability
@@ -1072,11 +1090,16 @@ export const RoomDiscoveryPage: React.FC = () => {
               <a
                 href="#rooms-suites"
                 style={{
-                  color: '#294C3A',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  padding: '7px 13px',
+                  borderRadius: '6px',
+                  backgroundColor: '#F8F7F3',
+                  border: '1px solid #E7E6E0',
+                  color: '#292D2B',
                   fontSize: '0.8125rem',
                   fontWeight: 700,
-                  textDecoration: 'underline',
-                  textUnderlineOffset: '3px',
+                  textDecoration: 'none',
                 }}
               >
                 ↑ Browse Rooms
@@ -1084,134 +1107,115 @@ export const RoomDiscoveryPage: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '14px' }}>
-            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
-                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
-                  1. How can guests check room availability?
-                </h3>
-              </summary>
-              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
-                Select a check-in date (today or later), a check-out date after check-in, the number of guests, and the number of rooms in the availability search bar, then click Search Available Rooms to view real-time room inventory and USD ($) stay totals.
-              </p>
-            </details>
-
-            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
-                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
-                  2. How can guests book a room?
-                </h3>
-              </summary>
-              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
-                Visitors can browse rooms and search dates without an account. Selecting Reserve Suite opens the reservation form where you choose room count, guest count, optional special requests, and optional promo codes. Signing in with a registered account is required before confirming the booking.
-              </p>
-            </details>
-
-            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
-                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
-                  3. When is a reservation confirmed?
-                </h3>
-              </summary>
-              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
-                Reservations are confirmed immediately upon submitting the booking form once server-side availability and capacity checks pass. Each confirmed booking receives a unique reservation reference code (MM-YYYY format) in My Reservations.
-              </p>
-            </details>
-
-            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
-                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
-                  4. What is the maximum booking duration?
-                </h3>
-              </summary>
-              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
-                Reservations through the online booking system support stays from a minimum of 1 night up to a maximum of 30 nights per reservation.
-              </p>
-            </details>
-
-            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
-                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
-                  5. How many guests can stay in each room type?
-                </h3>
-              </summary>
-              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
-                Total permitted occupancy equals each room type&apos;s maximum guest capacity multiplied by the number of rooms booked.
-                {allRooms.length > 0 && (
-                  <>
-                    {' '}Current active room capacities:{' '}
-                    {allRooms.map((r) => `${r.name} (up to ${r.capacity} ${r.capacity === 1 ? 'guest' : 'guests'})`).join('; ')}.
-                  </>
-                )}
-              </p>
-            </details>
-
-            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
-                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
-                  6. What facilities are available in each room?
-                </h3>
-              </summary>
-              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
-                In-room facilities vary by accommodation category and are listed in full on every room card above.
-                {allRooms.length > 0 && (
-                  <>
-                    {' '}
-                    {allRooms
-                      .map((r) =>
-                        r.facilities && r.facilities.length > 0
-                          ? `${r.name}: ${r.facilities.join(', ')}`
-                          : `${r.name}: listed on room card`
-                      )
-                      .join(' · ')}.
-                  </>
-                )}
-              </p>
-            </details>
-
-            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
-                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
-                  7. Can guests cancel a reservation?
-                </h3>
-              </summary>
-              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
-                Yes. Signed-in guests can cancel their own Pending or Confirmed reservations from My Reservations unless the reservation is already Cancelled, Checked-in, or Checked-out. Cancelling releases the reserved room inventory.
-              </p>
-            </details>
-
-            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
-                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
-                  8. Are online payments and refunds supported?
-                </h3>
-              </summary>
-              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
-                Online card payment processing and automated refund transactions are not currently supported in this booking portal. Stay totals are calculated in USD ($) and stored on your reservation confirmation record.
-              </p>
-            </details>
-
-            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
-                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
-                  9. Can guests modify an existing reservation?
-                </h3>
-              </summary>
-              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
-                Modifying dates or room counts on an existing reservation is not currently supported. To update your stay, cancel an eligible Pending or Confirmed booking in My Reservations and create a new reservation.
-              </p>
-            </details>
-
-            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
-                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
-                  10. How can guests use promotional offers?
-                </h3>
-              </summary>
-              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
-                When promotional offers are active, guests can view them via the Offers button in the navigation bar or inside the reservation modal, then enter or select an active code in the Promo or VIP Code field before confirming. Discounts are validated against active offer rules including minimum nights, minimum stay subtotal, validity window, and redemption limits.
-              </p>
-            </details>
+          {/* Right Column: Clean 7-Item Vertical Accordion */}
+          <div className="faq-accordion-list">
+            {[
+              {
+                num: '1',
+                question: 'How can guests check room availability & rates?',
+                defaultOpen: true,
+                answer:
+                  'Select a check-in date (today or later), a check-out date after check-in, the number of guests, and the number of rooms in the availability search bar, then click Search Available Rooms to view real-time room inventory and USD ($) stay totals.',
+              },
+              {
+                num: '2',
+                question: 'How do guests book a room and when is it confirmed?',
+                answer:
+                  'Visitors can browse rooms and search dates without an account. Selecting Reserve Suite opens the reservation form where you choose room count, guest count, optional special requests, and eligible promo codes. Signing in with a registered account is required before submitting; reservations are confirmed immediately once server-side availability and capacity checks pass, with a unique reservation code (MM-YYYY format) shown in My Reservations.',
+              },
+              {
+                num: '3',
+                question: 'What is the minimum and maximum booking duration?',
+                answer:
+                  'Reservations through the online booking system support stays from a minimum of 1 night up to a maximum of 30 nights per reservation.',
+              },
+              {
+                num: '4',
+                question: 'How many guests can stay in each room type?',
+                answer: `Total permitted occupancy equals each room type's maximum guest capacity multiplied by the number of rooms booked.${
+                  allRooms.length > 0
+                    ? ` Current active room capacities: ${allRooms
+                        .map((r) => `${r.name} (up to ${r.capacity} ${r.capacity === 1 ? 'guest' : 'guests'})`)
+                        .join('; ')}.`
+                    : ''
+                }`,
+              },
+              {
+                num: '5',
+                question: 'What facilities are available in each room?',
+                answer: `In-room facilities vary by accommodation category and are listed in full on every room card above.${
+                  allRooms.length > 0
+                    ? ` ${allRooms
+                        .map((r) =>
+                          r.facilities && r.facilities.length > 0
+                            ? `${r.name}: ${r.facilities.join(', ')}`
+                            : `${r.name}: listed on room card`
+                        )
+                        .join(' · ')}.`
+                    : ''
+                }`,
+              },
+              {
+                num: '6',
+                question: 'Can guests cancel or modify an existing reservation?',
+                answer:
+                  'Signed-in guests can cancel their own Pending or Confirmed reservations from My Reservations unless the reservation is already Cancelled, Checked-in, or Checked-out, which releases the reserved room inventory. Modifying dates or room counts directly on an existing booking is not currently supported—to update your stay, cancel an eligible booking and create a new reservation.',
+              },
+              {
+                num: '7',
+                question: 'How do payments, refunds, and promotional offers work?',
+                answer:
+                  'Online card payment processing and automated refund transactions are not currently supported in this booking portal; stay totals are calculated in USD ($) and stored on your confirmation record. Signed-in guests can view active offers via the Offers button in the navigation bar or enter an eligible Promo or VIP Code inside the reservation modal before confirming, validated against stay rules such as minimum nights, minimum subtotal, validity window, and redemption limits.',
+              },
+            ].map((item) => (
+              <details
+                key={item.num}
+                className="faq-accordion-item"
+                open={item.defaultOpen}
+              >
+                <summary className="faq-accordion-summary">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '6px',
+                        backgroundColor: '#f0f4f1',
+                        color: '#294C3A',
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {item.num}
+                    </span>
+                    <h3
+                      style={{
+                        fontSize: '0.95rem',
+                        fontWeight: 700,
+                        color: '#292D2B',
+                        margin: 0,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {item.question}
+                    </h3>
+                  </div>
+                  <span className="faq-accordion-chevron" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </span>
+                </summary>
+                <p className="faq-accordion-body">
+                  {item.answer}
+                </p>
+              </details>
+            ))}
           </div>
         </div>
       </section>
