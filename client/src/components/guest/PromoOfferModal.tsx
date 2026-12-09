@@ -507,40 +507,52 @@ export const PromoOfferModal: React.FC<PromoOfferModalProps> = ({
   );
 };
 
-const PROMO_SEEN_STORAGE_KEY = 'mm_promo_modal_seen_v1';
-const PROMO_DOT_CACHE_KEY = 'mm_promo_dot_visible_v1';
+const PROMO_SEEN_TOKEN_KEY = 'mm_guest_promo_seen_token_v2';
+const PROMO_DOT_CACHE_KEY = 'mm_promo_dot_visible_v2';
 const GUEST_PROMO_ROUTES = new Set(['/', '/rooms', '/my-reservations', '/messages']);
 
-const hasSeenPromoModal = (): boolean => {
+const hasSeenPromoForToken = (token: string | null): boolean => {
+  if (!token) return false;
   try {
-    return localStorage.getItem(PROMO_SEEN_STORAGE_KEY) === '1';
+    return localStorage.getItem(PROMO_SEEN_TOKEN_KEY) === token;
   } catch {
     return false;
   }
 };
 
-const markPromoModalSeen = (): void => {
+const markPromoSeenForToken = (token: string | null): void => {
+  if (!token) return;
   try {
-    localStorage.setItem(PROMO_SEEN_STORAGE_KEY, '1');
+    localStorage.setItem(PROMO_SEEN_TOKEN_KEY, token);
   } catch {
     // Ignore storage write errors in restricted browsing modes
   }
 };
 
+const clearPromoSeenToken = (): void => {
+  try {
+    localStorage.removeItem(PROMO_SEEN_TOKEN_KEY);
+    sessionStorage.removeItem(PROMO_DOT_CACHE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+};
+
 /**
- * Shows PromoOfferModal automatically ONE time for guests (and public visitors
- * on guest pages), never for staff/admin/housekeeper accounts. Once closed by
- * the guest, emits a notification dot state for the Navbar "Offers" pill.
+ * Shows PromoOfferModal automatically ONE time after a successful guest login
+ * (never before login, and never for staff/admin/housekeeper accounts).
+ * Stays closed across route changes/refreshes for that login and emits a
+ * notification dot state for the Navbar "Offers" pill after closing.
  */
 export const GuestPromoWatcher: React.FC = () => {
-  const { user, isLoading } = useAuth();
+  const { user, token, isLoading } = useAuth();
   const { pathname } = useLocation();
   const [promos, setPromos] = useState<PromoCodeItem[]>([]);
   const [readyToOpen, setReadyToOpen] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
-  const [hasSeen, setHasSeen] = useState<boolean>(() => hasSeenPromoModal());
+  const [hasSeen, setHasSeen] = useState<boolean>(() => hasSeenPromoForToken(token));
 
-  const isGuestEligible = !isLoading && (!user || user.role === 'guest');
+  const isGuestEligible = !isLoading && Boolean(user && token && user.role === 'guest');
   const isGuestRoute = GUEST_PROMO_ROUTES.has(pathname);
 
   const loadPromos = useCallback(async () => {
@@ -554,11 +566,20 @@ export const GuestPromoWatcher: React.FC = () => {
     }
   }, []);
 
-  // Only load promos and schedule the single auto-open for guests (never staff/admin/housekeeper)
+  // Only load promos and schedule the single auto-open after a guest logs in
   useEffect(() => {
     if (isLoading) return undefined;
 
-    if (!isGuestEligible) {
+    if (!user || !token) {
+      clearPromoSeenToken();
+      setHasSeen(false);
+      setIsOpen(false);
+      setReadyToOpen(false);
+      setPromos([]);
+      return undefined;
+    }
+
+    if (user.role !== 'guest') {
       setIsOpen(false);
       setReadyToOpen(false);
       setPromos([]);
@@ -568,7 +589,7 @@ export const GuestPromoWatcher: React.FC = () => {
     let active = true;
     void loadPromos();
 
-    if (hasSeenPromoModal()) {
+    if (hasSeenPromoForToken(token)) {
       setHasSeen(true);
       setReadyToOpen(false);
       return () => {
@@ -576,6 +597,7 @@ export const GuestPromoWatcher: React.FC = () => {
       };
     }
 
+    setHasSeen(false);
     const timerId = window.setTimeout(() => {
       if (active) setReadyToOpen(true);
     }, 800);
@@ -584,22 +606,22 @@ export const GuestPromoWatcher: React.FC = () => {
       active = false;
       window.clearTimeout(timerId);
     };
-  }, [isLoading, isGuestEligible, loadPromos]);
+  }, [isLoading, user, token, loadPromos]);
 
-  // Auto-open exactly once on guest routes, deferring if another modal is active
+  // Auto-open once after guest login on guest routes, deferring if another modal is active
   useEffect(() => {
-    if (!readyToOpen || !isGuestEligible || !isGuestRoute || promos.length === 0) {
+    if (!readyToOpen || !isGuestEligible || !isGuestRoute || promos.length === 0 || !token) {
       return undefined;
     }
 
     const tryOpen = () => {
-      if (hasSeenPromoModal()) {
+      if (hasSeenPromoForToken(token)) {
         setHasSeen(true);
         setReadyToOpen(false);
         return true;
       }
       if (document.querySelector('[data-active-modal="true"]')) return false;
-      markPromoModalSeen();
+      markPromoSeenForToken(token);
       setHasSeen(true);
       setIsOpen(true);
       setReadyToOpen(false);
@@ -612,7 +634,7 @@ export const GuestPromoWatcher: React.FC = () => {
       if (tryOpen()) window.clearInterval(retryId);
     }, 600);
     return () => window.clearInterval(retryId);
-  }, [readyToOpen, isGuestEligible, isGuestRoute, promos.length]);
+  }, [readyToOpen, isGuestEligible, isGuestRoute, promos.length, token]);
 
   // Keep Navbar "Offers" notification dot synchronized after guest closes modal
   useEffect(() => {
@@ -625,7 +647,7 @@ export const GuestPromoWatcher: React.FC = () => {
     window.dispatchEvent(new CustomEvent('mm:promo-dot-state', { detail: { showDot } }));
   }, [isGuestEligible, promos.length, hasSeen, isOpen]);
 
-  // Allow instant on-demand trigger from Navbar "Offers" button for guests only
+  // Allow instant on-demand trigger from Navbar "Offers" button for logged-in guests only
   useEffect(() => {
     const handleManualOpen = () => {
       if (!isGuestEligible) return;
@@ -638,21 +660,21 @@ export const GuestPromoWatcher: React.FC = () => {
   }, [isGuestEligible, loadPromos]);
 
   const handleClose = useCallback(() => {
-    markPromoModalSeen();
+    markPromoSeenForToken(token);
     setHasSeen(true);
     setReadyToOpen(false);
     setIsOpen(false);
-  }, []);
+  }, [token]);
 
   const handleClaim = useCallback((code: string) => {
-    markPromoModalSeen();
+    markPromoSeenForToken(token);
     setHasSeen(true);
     setReadyToOpen(false);
     sessionStorage.setItem('mm_claimed_promo_code', code);
     window.dispatchEvent(new CustomEvent('mm:promo-claimed', { detail: code }));
     void navigator.clipboard?.writeText(code).catch(() => undefined);
     setIsOpen(false);
-  }, []);
+  }, [token]);
 
   if (!isGuestEligible) {
     return null;

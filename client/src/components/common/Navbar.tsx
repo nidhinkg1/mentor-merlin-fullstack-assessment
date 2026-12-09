@@ -21,7 +21,7 @@ export const Navbar: React.FC = () => {
   const [pushStatusMsg, setPushStatusMsg] = useState<string | null>(null);
   const [showOfferDot, setShowOfferDot] = useState<boolean>(() => {
     try {
-      return sessionStorage.getItem('mm_promo_dot_visible_v1') === '1';
+      return sessionStorage.getItem('mm_promo_dot_visible_v2') === '1';
     } catch {
       return false;
     }
@@ -175,7 +175,7 @@ export const Navbar: React.FC = () => {
               </Link>
             )}
 
-            {(!user || user.role === 'guest') && (
+            {user && user.role === 'guest' && (
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new CustomEvent('mm:open-promo-modal'))}
@@ -613,7 +613,7 @@ export const Navbar: React.FC = () => {
             </Link>
           )}
 
-          {(!user || user.role === 'guest') && (
+          {user && user.role === 'guest' && (
             <button
               type="button"
               onClick={() => {
