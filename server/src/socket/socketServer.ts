@@ -94,6 +94,11 @@ export const initSocketServer = (httpServer: HttpServer): SocketIOServer => {
       void socket.join('role:staff');
     }
 
+    // Shared Housekeeping room for housekeepers
+    if (user.role === 'housekeeper') {
+      void socket.join('role:housekeeper');
+    }
+
     socket.on('conversation:join', async (conversationId: unknown) => {
       if (typeof conversationId !== 'string' || !Types.ObjectId.isValid(conversationId)) {
         return;
@@ -142,4 +147,9 @@ export const emitToUser = (userId: string, event: string, payload: unknown): voi
 export const emitToStaff = (event: string, payload: unknown): void => {
   if (!ioInstance) return;
   ioInstance.to('role:staff').emit(event, payload);
+};
+
+export const emitToHousekeepers = (event: string, payload: unknown): void => {
+  if (!ioInstance) return;
+  ioInstance.to('role:housekeeper').emit(event, payload);
 };

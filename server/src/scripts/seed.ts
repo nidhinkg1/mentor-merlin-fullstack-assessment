@@ -25,6 +25,12 @@ export const seedDatabase = async (): Promise<void> => {
       role: 'staff' as const,
     },
     {
+      name: 'Housekeeping Attendant',
+      email: 'housekeeper@hotel.com',
+      passwordHash: hashedPassword,
+      role: 'housekeeper' as const,
+    },
+    {
       name: 'Hotel General Manager',
       email: 'admin@hotel.com',
       passwordHash: hashedPassword,

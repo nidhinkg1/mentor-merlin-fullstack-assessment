@@ -29,7 +29,7 @@ const userSchema = new Schema<IUserDocument>(
       type: String,
       enum: {
         values: USER_ROLES,
-        message: 'Role must be one of: guest, staff, admin',
+        message: 'Role must be one of: guest, staff, housekeeper, admin',
       },
       default: 'guest',
       required: true,

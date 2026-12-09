@@ -28,7 +28,7 @@ const pushSubscriptionSchema = new Schema<IPushSubscriptionDocument>(
       type: String,
       enum: {
         values: USER_ROLES,
-        message: 'Role must be one of: guest, staff, admin',
+        message: 'Role must be one of: guest, staff, housekeeper, admin',
       },
       required: true,
       index: true,

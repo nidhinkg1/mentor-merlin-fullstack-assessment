@@ -82,6 +82,13 @@ export const HousekeepingUnitModal: React.FC<HousekeepingUnitModalProps> = ({
 
   const housekeepingCrew = crew.filter((c) => c.isActive);
   const recentLog = unit?.activityLog ? [...unit.activityLog].reverse().slice(0, 8) : [];
+  const allChecklistDone =
+    checklist.linensChanged &&
+    checklist.bathroomSanitized &&
+    checklist.towelsReplenished &&
+    checklist.minibarRestocked;
+  const requiresChecklistForSave =
+    Boolean(unit) && status === 'Clean' && unit?.status !== 'Clean' && !allChecklistDone;
 
   return (
     <AnimatePresence>
@@ -191,8 +198,33 @@ export const HousekeepingUnitModal: React.FC<HousekeepingUnitModalProps> = ({
                   marginBottom: '14px',
                 }}
               >
-                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#294C3A', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  4-Point Turnover Checklist
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#294C3A', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    4-Point Turnover Checklist
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setChecklist({
+                        linensChanged: true,
+                        bathroomSanitized: true,
+                        towelsReplenished: true,
+                        minibarRestocked: true,
+                      })
+                    }
+                    style={{
+                      padding: '2px 8px',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      borderRadius: '4px',
+                      border: '1px solid #c8d8ce',
+                      backgroundColor: '#f0f4f1',
+                      color: '#294C3A',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Verify All 4/4
+                  </button>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '0.8125rem' }}>
                   {(
@@ -259,6 +291,12 @@ export const HousekeepingUnitModal: React.FC<HousekeepingUnitModalProps> = ({
                 </div>
               )}
 
+              {requiresChecklistForSave && (
+                <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '9px 12px', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 600, marginBottom: '10px' }}>
+                  To mark a room Clean, all 4 checklist items above must be verified first.
+                </div>
+              )}
+
               {error && <ErrorMessage message={error} />}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '14px' }}>
@@ -281,16 +319,16 @@ export const HousekeepingUnitModal: React.FC<HousekeepingUnitModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || requiresChecklistForSave}
                   style={{
                     padding: '8px 18px',
-                    backgroundColor: saving ? '#737873' : '#294C3A',
+                    backgroundColor: saving || requiresChecklistForSave ? '#737873' : '#294C3A',
                     border: 'none',
                     borderRadius: '6px',
                     color: '#FFFFFF',
                     fontWeight: 700,
                     fontSize: '0.875rem',
-                    cursor: saving ? 'not-allowed' : 'pointer',
+                    cursor: saving || requiresChecklistForSave ? 'not-allowed' : 'pointer',
                   }}
                 >
                   {saving ? 'Saving...' : 'Save Room Details'}

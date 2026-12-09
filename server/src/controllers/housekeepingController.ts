@@ -17,10 +17,14 @@ import {
   MaintenanceStatus,
 } from '../models/MaintenanceTicket.js';
 import { getTodayMidnightUtc } from '../utils/dateUtils.js';
-import { emitToStaff } from '../socket/socketServer.js';
+import { emitToHousekeepers, emitToStaff } from '../socket/socketServer.js';
 import { sendPushToRoles } from '../services/pushService.js';
+import { User } from '../models/User.js';
+import { hashPassword } from '../utils/auth.js';
 import {
   BadRequestError,
+  ConflictError,
+  ForbiddenError,
   NotFoundError,
   UnauthorizedError,
 } from '../errors/AppError.js';
@@ -73,6 +77,26 @@ const isValidStatus = (v: unknown): v is HousekeepingStatus =>
 
 const isValidPriority = (v: unknown): v is HousekeepingPriority =>
   typeof v === 'string' && VALID_PRIORITIES.has(v as HousekeepingPriority);
+
+const isChecklistComplete = (checklist?: Partial<IRoomChecklist> | null): boolean =>
+  Boolean(
+    checklist?.linensChanged &&
+      checklist?.bathroomSanitized &&
+      checklist?.towelsReplenished &&
+      checklist?.minibarRestocked
+  );
+
+export const ensureDefaultHousekeeperUser = async (): Promise<void> => {
+  const existing = await User.exists({ email: 'housekeeper@hotel.com' });
+  if (existing) return;
+  const passwordHash = await hashPassword('Password@123');
+  await User.create({
+    name: 'Housekeeping Attendant',
+    email: 'housekeeper@hotel.com',
+    passwordHash,
+    role: 'housekeeper',
+  }).catch(() => undefined);
+};
 
 const DEFAULT_CREW: Array<{
   name: string;
@@ -228,6 +252,37 @@ const notifyStaffUrgentClean = (roomNumber: string, roomTypeName: string): void 
   }).catch(() => undefined);
 };
 
+const notifyStaffInspectionRequested = (roomNumber: string, roomTypeName: string): void => {
+  const title = `Room ${roomNumber} Ready for Inspection`;
+  const body = `${roomTypeName || 'Room'} (${roomNumber}) completed 4/4 cleaning and awaits inspection approval.`;
+  emitToStaff('notification:new', { title, body, url: '/staff/dashboard', type: 'housekeeping' });
+  void sendPushToRoles(['staff', 'admin'], {
+    title,
+    body,
+    url: '/staff/dashboard',
+    tag: `hk-inspect-${roomNumber}`,
+  }).catch(() => undefined);
+};
+
+const notifyHousekeepersRoomDirty = (
+  roomNumber: string,
+  roomTypeName: string,
+  priority: HousekeepingPriority
+): void => {
+  const title =
+    priority === 'Urgent Turnover'
+      ? `Urgent Cleaning: Room ${roomNumber}`
+      : `Room ${roomNumber} Needs Cleaning`;
+  const body = `${roomTypeName || 'Room'} (${roomNumber}) is marked Dirty (${priority}).`;
+  emitToHousekeepers('notification:new', { title, body, url: '/housekeeping', type: 'housekeeping' });
+  void sendPushToRoles(['housekeeper'], {
+    title,
+    body,
+    url: '/housekeeping',
+    tag: `hk-dirty-${roomNumber}`,
+  }).catch(() => undefined);
+};
+
 export const getHousekeepingUnits = async (
   req: Request,
   res: Response,
@@ -371,11 +426,56 @@ export const updateRoomUnit = async (
       lastUpdatedBy: new Types.ObjectId(req.user.id),
     };
     const logParts: string[] = [];
+    const isHousekeeper = req.user.role === 'housekeeper';
+
+    const mergedChecklist: IRoomChecklist = {
+      linensChanged: Boolean(checklist?.linensChanged ?? existing.checklist?.linensChanged),
+      bathroomSanitized: Boolean(checklist?.bathroomSanitized ?? existing.checklist?.bathroomSanitized),
+      towelsReplenished: Boolean(checklist?.towelsReplenished ?? existing.checklist?.towelsReplenished),
+      minibarRestocked: Boolean(checklist?.minibarRestocked ?? existing.checklist?.minibarRestocked),
+    };
 
     if (status !== undefined) {
       if (!isValidStatus(status)) {
         throw new BadRequestError('Status must be Clean, Dirty, Inspecting, or Out of Order');
       }
+
+      if (isHousekeeper) {
+        if (status === 'Clean') {
+          throw new ForbiddenError(
+            'Housekeepers cannot mark a room Clean directly. Complete all 4 checklist items and submit the room for Inspection.'
+          );
+        }
+        if (status === 'Out of Order' || existing.status === 'Out of Order') {
+          throw new ForbiddenError(
+            'Only Front Desk or Management can change Out of Order maintenance status. Report a maintenance issue instead.'
+          );
+        }
+        if (status === 'Inspecting' && !isChecklistComplete(mergedChecklist)) {
+          throw new BadRequestError(
+            `Complete all 4 turnover checklist items for Room ${existing.roomNumber} before submitting for Inspection.`
+          );
+        }
+      }
+
+      if (status === 'Clean' && existing.status !== 'Clean') {
+        const criticalTickets = await MaintenanceTicket.countDocuments({
+          roomUnitId: existing._id,
+          severity: 'Critical',
+          status: { $in: ['Open', 'In Progress'] },
+        });
+        if (criticalTickets > 0) {
+          throw new BadRequestError(
+            `Cannot mark Room ${existing.roomNumber} Clean while an open Critical maintenance ticket exists.`
+          );
+        }
+        if (!isChecklistComplete(mergedChecklist)) {
+          throw new BadRequestError(
+            `Complete all 4 turnover checklist items before marking Room ${existing.roomNumber} Clean.`
+          );
+        }
+      }
+
       setUpdates['status'] = status;
       if (status !== existing.status) {
         logParts.push(`Status: ${existing.status} -> ${status}`);
@@ -383,15 +483,7 @@ export const updateRoomUnit = async (
       if (status === 'Clean') {
         setUpdates['lastCleanedAt'] = new Date();
         if (priority === undefined) setUpdates['priority'] = 'Normal';
-        if (checklist === undefined) {
-          setUpdates['checklist'] = {
-            linensChanged: true,
-            bathroomSanitized: true,
-            towelsReplenished: true,
-            minibarRestocked: true,
-          };
-        }
-      } else if (status === 'Dirty' && checklist === undefined && existing.status === 'Clean') {
+      } else if (status === 'Dirty' && checklist === undefined && existing.status !== 'Dirty') {
         setUpdates['checklist'] = {
           linensChanged: false,
           bathroomSanitized: false,
@@ -402,6 +494,9 @@ export const updateRoomUnit = async (
     }
 
     if (priority !== undefined) {
+      if (isHousekeeper && priority !== existing.priority) {
+        throw new ForbiddenError('Only Front Desk or Management can change turnover priority.');
+      }
       if (!isValidPriority(priority)) {
         throw new BadRequestError('Priority must be Normal or Urgent Turnover');
       }
@@ -411,6 +506,9 @@ export const updateRoomUnit = async (
 
     const assignment = await resolveCrewAssignment(assignedCrewId, assignedTo);
     if (assignment !== null) {
+      if (isHousekeeper) {
+        throw new ForbiddenError('Only Front Desk or Management can change crew assignment.');
+      }
       setUpdates['assignedCrewId'] = assignment.crewId;
       setUpdates['assignedTo'] = assignment.assigneeName;
       if (assignment.assigneeName !== existing.assignedTo) {
@@ -430,12 +528,7 @@ export const updateRoomUnit = async (
     }
 
     if (checklist && typeof checklist === 'object') {
-      setUpdates['checklist'] = {
-        linensChanged: Boolean(checklist.linensChanged ?? existing.checklist?.linensChanged),
-        bathroomSanitized: Boolean(checklist.bathroomSanitized ?? existing.checklist?.bathroomSanitized),
-        towelsReplenished: Boolean(checklist.towelsReplenished ?? existing.checklist?.towelsReplenished),
-        minibarRestocked: Boolean(checklist.minibarRestocked ?? existing.checklist?.minibarRestocked),
-      };
+      setUpdates['checklist'] = mergedChecklist;
     }
 
     const updateQuery: Record<string, unknown> = { $set: setUpdates };
@@ -463,14 +556,15 @@ export const updateRoomUnit = async (
       .populate('assignedCrewId', 'name department shift')
       .populate('currentReservationId', 'reservationReference status checkIn checkOut');
 
-    if (
-      updated &&
-      existing.priority === 'Urgent Turnover' &&
-      existing.status !== 'Clean' &&
-      updated.status === 'Clean'
-    ) {
+    if (updated && existing.status !== updated.status) {
       const rtName = (existing.roomTypeId as unknown as { name?: string })?.name || 'Room';
-      notifyStaffUrgentClean(updated.roomNumber, rtName);
+      if (existing.priority === 'Urgent Turnover' && updated.status === 'Clean') {
+        notifyStaffUrgentClean(updated.roomNumber, rtName);
+      } else if (updated.status === 'Inspecting') {
+        notifyStaffInspectionRequested(updated.roomNumber, rtName);
+      } else if (updated.status === 'Dirty') {
+        notifyHousekeepersRoomDirty(updated.roomNumber, rtName, updated.priority);
+      }
     }
 
     res.status(200).json({
@@ -506,6 +600,33 @@ export const bulkUpdateRoomUnitStatus = async (
       throw new BadRequestError('Status must be Clean, Dirty, Inspecting, or Out of Order');
     }
 
+    const objectIds = validIds.map((id) => new Types.ObjectId(id));
+
+    if (status === 'Clean') {
+      const [targetUnits, criticalCount] = await Promise.all([
+        RoomUnit.find({ _id: { $in: objectIds } }).select('roomNumber status checklist'),
+        MaintenanceTicket.countDocuments({
+          roomUnitId: { $in: objectIds },
+          severity: 'Critical',
+          status: { $in: ['Open', 'In Progress'] },
+        }),
+      ]);
+
+      if (criticalCount > 0) {
+        throw new BadRequestError('One or more selected rooms have open Critical maintenance tickets.');
+      }
+
+      const unverified = targetUnits.filter(
+        (u) => (u.status !== 'Inspecting' && u.status !== 'Clean') || !isChecklistComplete(u.checklist)
+      );
+      if (unverified.length > 0) {
+        const list = unverified.map((u) => u.roomNumber).join(', ');
+        throw new BadRequestError(
+          `Cannot bulk-mark Dirty or unverified rooms Clean (${list}). Rooms must complete all 4 checklist items and Inspection first.`
+        );
+      }
+    }
+
     const setDoc: Record<string, unknown> = {
       status,
       lastUpdatedBy: new Types.ObjectId(req.user.id),
@@ -513,10 +634,17 @@ export const bulkUpdateRoomUnitStatus = async (
     if (status === 'Clean') {
       setDoc['lastCleanedAt'] = new Date();
       setDoc['priority'] = 'Normal';
+    } else if (status === 'Dirty') {
+      setDoc['checklist'] = {
+        linensChanged: false,
+        bathroomSanitized: false,
+        towelsReplenished: false,
+        minibarRestocked: false,
+      };
     }
 
     const result = await RoomUnit.updateMany(
-      { _id: { $in: validIds.map((id) => new Types.ObjectId(id)) } },
+      { _id: { $in: objectIds } },
       {
         $set: setDoc,
         $push: {
@@ -700,6 +828,23 @@ export const releaseUnitByReservation = async (
           },
         }
       );
+
+      const roomList = targetUnits.map((u) => u.roomNumber).join(', ');
+      emitToHousekeepers('notification:new', {
+        title:
+          priority === 'Urgent Turnover'
+            ? `Urgent Turnover: Room ${roomList}`
+            : 'Checkout Room Needs Cleaning',
+        body: `Room ${roomList} checked out (${priority}).`,
+        url: '/housekeeping',
+        type: 'housekeeping',
+      });
+      void sendPushToRoles(['housekeeper'], {
+        title: `Room ${roomList} Needs Cleaning`,
+        body: `Checkout completed (${priority}).`,
+        url: '/housekeeping',
+        tag: `hk-checkout-${reservation.reservationReference}`,
+      }).catch(() => undefined);
     }
 
     res.status(200).json({
@@ -1187,6 +1332,81 @@ export const adjustSupplyStock = async (
       success: true,
       message: `${item.name}: ${numericDelta > 0 ? '+' : ''}${numericDelta} ${item.unit} (now ${item.quantity}).`,
       data: item,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getOperationsAccounts = async (
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const accounts = await User.find({ role: { $in: ['housekeeper', 'staff'] } })
+      .select('name email role createdAt')
+      .sort({ createdAt: -1 });
+    res.status(200).json({
+      success: true,
+      data: accounts,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createOperationsAccount = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { name, email, password, role } = req.body as {
+      name?: unknown;
+      email?: unknown;
+      password?: unknown;
+      role?: unknown;
+    };
+
+    if (typeof name !== 'string' || name.trim().length < 2) {
+      throw new BadRequestError('Name must be at least 2 characters long');
+    }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (typeof email !== 'string' || !emailRegex.test(email.trim())) {
+      throw new BadRequestError('Please provide a valid email address');
+    }
+    if (typeof password !== 'string' || password.length < 6) {
+      throw new BadRequestError('Password must be at least 6 characters long');
+    }
+    if (role !== 'housekeeper' && role !== 'staff') {
+      throw new BadRequestError("Operations account role must be 'housekeeper' or 'staff'");
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const existing = await User.findOne({ email: normalizedEmail });
+    if (existing) {
+      throw new ConflictError('An account with this email address already exists');
+    }
+
+    const passwordHash = await hashPassword(password);
+    const created = await User.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      passwordHash,
+      role,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `Created ${role} login account for ${created.email}.`,
+      data: {
+        _id: created._id,
+        name: created.name,
+        email: created.email,
+        role: created.role,
+        createdAt: created.createdAt,
+      },
     });
   } catch (error) {
     next(error);

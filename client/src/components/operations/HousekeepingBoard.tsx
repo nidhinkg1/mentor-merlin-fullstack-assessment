@@ -10,11 +10,13 @@ import type {
   MaintenanceCategory,
   MaintenanceSeverity,
   MaintenanceTicket,
+  OperationsAccount,
   RoomUnit,
   SupplyCategory,
   SupplyItem,
 } from '../../types/index.js';
 import { api, ApiError } from '../../services/api.js';
+import { useAuth } from '../../context/AuthContext.js';
 import { useSmoothScroll } from '../../context/SmoothScrollContext.js';
 import { EmptyState, ErrorMessage, LoadingSpinner } from '../common/Feedback.js';
 import { HousekeepingUnitModal } from './HousekeepingUnitModal.js';
@@ -34,6 +36,7 @@ const STATUS_META: Record<
 const ALL_STATUSES: HousekeepingStatus[] = ['Clean', 'Dirty', 'Inspecting', 'Out of Order'];
 
 export const HousekeepingBoard: React.FC = () => {
+  const { user } = useAuth();
   const { stopScroll, startScroll } = useSmoothScroll();
   const [subPanel, setSubPanel] = useState<SubPanel>('rooms');
 
@@ -99,6 +102,14 @@ export const HousekeepingBoard: React.FC = () => {
   const [newSupplyUnit, setNewSupplyUnit] = useState('units');
   const [supplySubmitting, setSupplySubmitting] = useState(false);
 
+  // Admin Operations Login Provisioning
+  const [opsAccounts, setOpsAccounts] = useState<OperationsAccount[]>([]);
+  const [newAccName, setNewAccName] = useState('');
+  const [newAccEmail, setNewAccEmail] = useState('');
+  const [newAccPassword, setNewAccPassword] = useState('');
+  const [newAccRole, setNewAccRole] = useState<'housekeeper' | 'staff'>('housekeeper');
+  const [accSubmitting, setAccSubmitting] = useState(false);
+
   const showToast = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(null), 4500);
@@ -115,11 +126,16 @@ export const HousekeepingBoard: React.FC = () => {
       if (searchQuery.trim()) params.append('search', searchQuery.trim());
 
       const qs = params.toString();
-      const [unitsRes, crewRes, ticketsRes, suppliesRes] = await Promise.all([
+      const [unitsRes, crewRes, ticketsRes, suppliesRes, accountsRes] = await Promise.all([
         api.get<{ success: boolean; data: HousekeepingBoardData }>(`/housekeeping/units${qs ? `?${qs}` : ''}`),
         api.get<{ success: boolean; data: CrewMember[] }>('/housekeeping/crew'),
         api.get<{ success: boolean; data: MaintenanceTicket[] }>('/housekeeping/maintenance'),
         api.get<{ success: boolean; data: SupplyItem[] }>('/housekeeping/supplies'),
+        user?.role === 'admin'
+          ? api
+              .get<{ success: boolean; data: OperationsAccount[] }>('/housekeeping/accounts')
+              .catch(() => ({ success: true, data: [] as OperationsAccount[] }))
+          : Promise.resolve({ success: true, data: [] as OperationsAccount[] }),
       ]);
 
       setUnits(unitsRes.data.units || []);
@@ -128,13 +144,14 @@ export const HousekeepingBoard: React.FC = () => {
       setCrew(crewRes.data || []);
       setTickets(ticketsRes.data || []);
       setSupplies(suppliesRes.data || []);
+      setOpsAccounts(accountsRes.data || []);
       setSelectedIds([]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load housekeeping operations');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, roomTypeFilter, crewFilter, searchQuery]);
+  }, [statusFilter, roomTypeFilter, crewFilter, searchQuery, user?.role]);
 
   useEffect(() => {
     fetchRoomsAndCrew();
@@ -149,7 +166,23 @@ export const HousekeepingBoard: React.FC = () => {
   }, [ticketRoom, stopScroll, startScroll]);
 
   const handleQuickStatusChange = async (unitId: string, nextStatus: HousekeepingStatus) => {
+    const targetUnit = units.find((u) => u._id === unitId);
+    if (nextStatus === 'Clean' && targetUnit && targetUnit.status !== 'Clean') {
+      const cl = targetUnit.checklist;
+      const isVerified = Boolean(
+        cl?.linensChanged && cl?.bathroomSanitized && cl?.towelsReplenished && cl?.minibarRestocked
+      );
+      if (!isVerified || targetUnit.status === 'Dirty') {
+        setEditingUnit(targetUnit);
+        setError(
+          `Room ${targetUnit.roomNumber} must pass the 4-point checklist and Inspection before marking Clean.`
+        );
+        return;
+      }
+    }
+
     setUpdatingId(unitId);
+    setError(null);
     try {
       const res = await api.patch<{ success: boolean; message: string }>(
         `/housekeeping/units/${unitId}`,
@@ -161,6 +194,30 @@ export const HousekeepingBoard: React.FC = () => {
       setError(err instanceof ApiError ? err.message : 'Failed to update room status');
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleCreateOperationsAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newAccName.trim() || !newAccEmail.trim() || !newAccPassword) return;
+    setAccSubmitting(true);
+    setError(null);
+    try {
+      const res = await api.post<{ success: boolean; message: string }>('/housekeeping/accounts', {
+        name: newAccName.trim(),
+        email: newAccEmail.trim(),
+        password: newAccPassword,
+        role: newAccRole,
+      });
+      showToast(res.message);
+      setNewAccName('');
+      setNewAccEmail('');
+      setNewAccPassword('');
+      await fetchRoomsAndCrew();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to create login account');
+    } finally {
+      setAccSubmitting(false);
     }
   };
 
@@ -446,6 +503,43 @@ export const HousekeepingBoard: React.FC = () => {
       {/* PANEL 1: ROOMS & READINESS */}
       {subPanel === 'rooms' && (
         <div>
+          {summary.inspecting > 0 && statusFilter !== 'Inspecting' && (
+            <div
+              style={{
+                backgroundColor: '#fefce8',
+                border: '1px solid #fef08a',
+                borderRadius: '8px',
+                padding: '11px 16px',
+                marginBottom: '16px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '10px',
+              }}
+            >
+              <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#854d0e' }}>
+                {summary.inspecting} room(s) cleaned by Housekeeping (4/4 checklist) and awaiting your inspection approval.
+              </span>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('Inspecting')}
+                style={{
+                  padding: '6px 12px',
+                  backgroundColor: '#854d0e',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '6px',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Review Inspecting ({summary.inspecting})
+              </button>
+            </div>
+          )}
+
           <div
             style={{
               display: 'grid',
@@ -697,6 +791,26 @@ export const HousekeepingBoard: React.FC = () => {
                     </div>
 
                     <div style={{ borderTop: '1px solid #F8F7F3', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {unit.status === 'Inspecting' && doneChecks === 4 && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleQuickStatusChange(unit._id, 'Clean')}
+                          style={{
+                            width: '100%',
+                            padding: '7px 10px',
+                            borderRadius: '6px',
+                            border: 'none',
+                            backgroundColor: '#166534',
+                            color: '#FFFFFF',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            cursor: isBusy ? 'wait' : 'pointer',
+                          }}
+                        >
+                          {isBusy ? 'Approving...' : '✓ Approve Inspection → Mark Clean'}
+                        </button>
+                      )}
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                         {ALL_STATUSES.map((st) => {
                           const active = unit.status === st;
@@ -981,6 +1095,106 @@ export const HousekeepingBoard: React.FC = () => {
               </button>
             </form>
           </div>
+
+          {user?.role === 'admin' && (
+            <div style={{ backgroundColor: '#FFFFFF', borderRadius: '10px', border: '1px solid #E7E6E0', padding: '20px', gridColumn: '1 / -1' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '20px' }}>
+                <div>
+                  <h3 style={{ margin: '0 0 6px', fontSize: '1.0625rem', fontWeight: 800, color: '#292D2B' }}>
+                    Create Housekeeper / Front Desk Login
+                  </h3>
+                  <p style={{ margin: '0 0 12px', fontSize: '0.8rem', color: '#737873' }}>
+                    Housekeeper accounts log into /housekeeping and must submit 4/4 checklists for inspection before rooms become Clean.
+                  </p>
+                  <form onSubmit={handleCreateOperationsAccount} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Full name (e.g. Meera Nair)"
+                      value={newAccName}
+                      onChange={(e) => setNewAccName(e.target.value)}
+                      style={{ padding: '9px 12px', borderRadius: '6px', border: '1px solid #E7E6E0', fontSize: '0.875rem' }}
+                    />
+                    <input
+                      type="email"
+                      required
+                      placeholder="Email (e.g. meera@hotel.com)"
+                      value={newAccEmail}
+                      onChange={(e) => setNewAccEmail(e.target.value)}
+                      style={{ padding: '9px 12px', borderRadius: '6px', border: '1px solid #E7E6E0', fontSize: '0.875rem' }}
+                    />
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        placeholder="Password (min 6 chars)"
+                        value={newAccPassword}
+                        onChange={(e) => setNewAccPassword(e.target.value)}
+                        style={{ padding: '9px 12px', borderRadius: '6px', border: '1px solid #E7E6E0', fontSize: '0.875rem' }}
+                      />
+                      <select
+                        value={newAccRole}
+                        onChange={(e) => setNewAccRole(e.target.value as 'housekeeper' | 'staff')}
+                        style={{ padding: '9px 10px', borderRadius: '6px', border: '1px solid #E7E6E0', fontSize: '0.875rem' }}
+                      >
+                        <option value="housekeeper">Housekeeper Login</option>
+                        <option value="staff">Front Desk Staff Login</option>
+                      </select>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={accSubmitting}
+                      style={{ padding: '9px 16px', backgroundColor: '#294C3A', color: '#FFFFFF', border: 'none', borderRadius: '6px', fontWeight: 700, fontSize: '0.875rem', cursor: 'pointer' }}
+                    >
+                      {accSubmitting ? 'Creating...' : '+ Create Operations Login'}
+                    </button>
+                  </form>
+                </div>
+
+                <div>
+                  <h3 style={{ margin: '0 0 10px', fontSize: '1.0625rem', fontWeight: 800, color: '#292D2B' }}>
+                    Active Operations Accounts ({opsAccounts.length})
+                  </h3>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '240px', overflowY: 'auto' }}>
+                    {opsAccounts.map((acc) => (
+                      <div
+                        key={acc._id}
+                        style={{
+                          border: '1px solid #E7E6E0',
+                          borderRadius: '8px',
+                          padding: '10px 12px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '8px',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 700, color: '#292D2B', fontSize: '0.875rem' }}>{acc.name}</div>
+                          <div style={{ fontSize: '0.75rem', color: '#737873' }}>{acc.email}</div>
+                        </div>
+                        <span
+                          style={{
+                            padding: '3px 9px',
+                            borderRadius: '999px',
+                            fontSize: '0.6875rem',
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                            backgroundColor: acc.role === 'housekeeper' ? '#fefce8' : '#f0f4f1',
+                            color: acc.role === 'housekeeper' ? '#854d0e' : '#294C3A',
+                            border: `1px solid ${acc.role === 'housekeeper' ? '#fef08a' : '#c8d8ce'}`,
+                          }}
+                        >
+                          {acc.role}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

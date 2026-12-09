@@ -57,6 +57,12 @@ const ROUTE_METADATA: Record<string, PageMeta> = {
       'Authorized front desk operations terminal for daily arrivals, departures, check-in, check-out, and housekeeping.',
     noIndex: true,
   },
+  '/housekeeping': {
+    title: 'Housekeeping Portal | Mentor Merlin Hotel & Resort',
+    description:
+      'Authorized housekeeping terminal for room turnover cleaning checklists, inspection requests, and maintenance reporting.',
+    noIndex: true,
+  },
   '/admin': {
     title: 'Administration Console | Mentor Merlin Hotel & Resort',
     description:
@@ -94,6 +100,7 @@ const ACCESS_RESTRICTED_META: PageMeta = {
 const PROTECTED_PATHS = new Set([
   '/my-reservations',
   '/messages',
+  '/housekeeping',
   '/staff/dashboard',
   '/admin/dashboard',
 ]);
@@ -121,6 +128,14 @@ export const RouteMetadata: React.FC = () => {
       } else if (
         pathname === '/staff/dashboard' &&
         user &&
+        user.role !== 'staff' &&
+        user.role !== 'admin'
+      ) {
+        meta = ACCESS_RESTRICTED_META;
+      } else if (
+        pathname === '/housekeeping' &&
+        user &&
+        user.role !== 'housekeeper' &&
         user.role !== 'staff' &&
         user.role !== 'admin'
       ) {

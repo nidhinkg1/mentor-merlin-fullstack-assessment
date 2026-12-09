@@ -39,7 +39,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [toasts, setToasts] = useState<LiveNotification[]>([]);
 
   const refreshUnreadCount = useCallback(async () => {
-    if (!token || !user) {
+    if (!token || !user || user.role === 'housekeeper') {
       setUnreadMessages(0);
       return;
     }

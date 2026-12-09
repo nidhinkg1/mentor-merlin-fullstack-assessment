@@ -1,4 +1,12 @@
-export type UserRole = 'guest' | 'staff' | 'admin';
+export type UserRole = 'guest' | 'staff' | 'housekeeper' | 'admin';
+
+export interface OperationsAccount {
+  _id: string;
+  name: string;
+  email: string;
+  role: 'housekeeper' | 'staff';
+  createdAt: string;
+}
 
 export interface User {
   id: string;

@@ -38,6 +38,8 @@ export const LoginPage: React.FC = () => {
         navigate('/admin/dashboard');
       } else if (loggedInUser.role === 'staff') {
         navigate('/staff/dashboard');
+      } else if (loggedInUser.role === 'housekeeper') {
+        navigate('/housekeeping');
       } else {
         navigate('/');
       }
@@ -184,12 +186,27 @@ export const LoginPage: React.FC = () => {
           <p style={{ fontSize: '0.6875rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#737873', textAlign: 'center', marginBottom: '12px' }}>
             Quick Demo Accounts (Evaluation Convenience)
           </p>
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => handleQuickLogin('housekeeper@hotel.com')}
+              style={{
+                padding: '8px',
+                backgroundColor: '#eef6f8',
+                color: '#0f5257',
+                border: '1px solid #c3dfe4',
+                borderRadius: '6px',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Demo Housekeeper
+            </button>
             <button
               type="button"
               onClick={() => handleQuickLogin('staff@hotel.com')}
               style={{
-                flex: 1,
                 padding: '8px',
                 backgroundColor: '#f0f4f1',
                 color: '#294C3A',
@@ -206,7 +223,6 @@ export const LoginPage: React.FC = () => {
               type="button"
               onClick={() => handleQuickLogin('admin@hotel.com')}
               style={{
-                flex: 1,
                 padding: '8px',
                 backgroundColor: '#faf5ed',
                 color: '#B18A52',
@@ -223,7 +239,6 @@ export const LoginPage: React.FC = () => {
               type="button"
               onClick={() => handleQuickLogin('guest@hotel.com')}
               style={{
-                flex: 1,
                 padding: '8px',
                 backgroundColor: '#f4f6f2',
                 color: '#78866B',

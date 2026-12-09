@@ -98,7 +98,15 @@ export const Navbar: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '32px' }}>
           {/* Brand Name */}
           <Link
-            to={user?.role === 'admin' ? '/admin/dashboard' : user?.role === 'staff' ? '/staff/dashboard' : '/'}
+            to={
+              user?.role === 'admin'
+                ? '/admin/dashboard'
+                : user?.role === 'staff'
+                ? '/staff/dashboard'
+                : user?.role === 'housekeeper'
+                ? '/housekeeping'
+                : '/'
+            }
             onClick={closeMobile}
             style={{
               textDecoration: 'none',
@@ -189,6 +197,25 @@ export const Navbar: React.FC = () => {
               </Link>
             )}
 
+            {user && user.role === 'housekeeper' && (
+              <Link
+                to="/housekeeping"
+                style={{
+                  color: '#0f5257',
+                  backgroundColor: isActive('/housekeeping') ? '#eef6f8' : '#f4fafb',
+                  border: '1px solid #c3dfe4',
+                  textDecoration: 'none',
+                  fontSize: '0.875rem',
+                  fontWeight: 700,
+                  padding: '6px 14px',
+                  borderRadius: '6px',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                Housekeeping Portal
+              </Link>
+            )}
+
             {user && (user.role === 'staff' || user.role === 'admin') && (
               <Link
                 to="/staff/dashboard"
@@ -229,7 +256,7 @@ export const Navbar: React.FC = () => {
               </Link>
             )}
 
-            {user && (
+            {user && user.role !== 'housekeeper' && (
               <Link
                 to="/messages"
                 style={{
@@ -321,18 +348,24 @@ export const Navbar: React.FC = () => {
                           ? '#faf5ed'
                           : user.role === 'staff'
                           ? '#f0f4f1'
+                          : user.role === 'housekeeper'
+                          ? '#eef6f8'
                           : '#f4f6f2',
                       color:
                         user.role === 'admin'
                           ? '#B18A52'
                           : user.role === 'staff'
                           ? '#294C3A'
+                          : user.role === 'housekeeper'
+                          ? '#0f5257'
                           : '#78866B',
                       border: `1px solid ${
                         user.role === 'admin'
                           ? '#ebdcc5'
                           : user.role === 'staff'
                           ? '#c8d8ce'
+                          : user.role === 'housekeeper'
+                          ? '#c3dfe4'
                           : '#d9e0d4'
                       }`,
                       fontWeight: 700,
@@ -488,9 +521,31 @@ export const Navbar: React.FC = () => {
                   fontSize: '0.6875rem',
                   fontWeight: 700,
                   textTransform: 'uppercase',
-                  backgroundColor: user.role === 'admin' ? '#faf5ed' : user.role === 'staff' ? '#f0f4f1' : '#f4f6f2',
-                  color: user.role === 'admin' ? '#B18A52' : user.role === 'staff' ? '#294C3A' : '#78866B',
-                  border: `1px solid ${user.role === 'admin' ? '#ebdcc5' : user.role === 'staff' ? '#c8d8ce' : '#d9e0d4'}`,
+                  backgroundColor:
+                    user.role === 'admin'
+                      ? '#faf5ed'
+                      : user.role === 'staff'
+                      ? '#f0f4f1'
+                      : user.role === 'housekeeper'
+                      ? '#eef6f8'
+                      : '#f4f6f2',
+                  color:
+                    user.role === 'admin'
+                      ? '#B18A52'
+                      : user.role === 'staff'
+                      ? '#294C3A'
+                      : user.role === 'housekeeper'
+                      ? '#0f5257'
+                      : '#78866B',
+                  border: `1px solid ${
+                    user.role === 'admin'
+                      ? '#ebdcc5'
+                      : user.role === 'staff'
+                      ? '#c8d8ce'
+                      : user.role === 'housekeeper'
+                      ? '#c3dfe4'
+                      : '#d9e0d4'
+                  }`,
                 }}
               >
                 {user.role} Account
@@ -562,6 +617,24 @@ export const Navbar: React.FC = () => {
             </Link>
           )}
 
+          {user && user.role === 'housekeeper' && (
+            <Link
+              to="/housekeeping"
+              onClick={closeMobile}
+              style={{
+                display: 'block',
+                padding: '12px 14px',
+                borderRadius: '6px',
+                fontWeight: 700,
+                fontSize: '0.9375rem',
+                color: '#0f5257',
+                backgroundColor: isActive('/housekeeping') ? '#eef6f8' : 'transparent',
+              }}
+            >
+              Housekeeping Portal
+            </Link>
+          )}
+
           {user && (user.role === 'staff' || user.role === 'admin') && (
             <Link
               to="/staff/dashboard"
@@ -598,7 +671,7 @@ export const Navbar: React.FC = () => {
             </Link>
           )}
 
-          {user && (
+          {user && user.role !== 'housekeeper' && (
             <Link
               to="/messages"
               onClick={closeMobile}

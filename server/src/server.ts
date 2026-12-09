@@ -3,12 +3,14 @@ import { createApp } from './app.js';
 import { config } from './config/env.js';
 import { connectDatabase } from './config/db.js';
 import { closeSocketServer, initSocketServer } from './socket/socketServer.js';
+import { ensureDefaultHousekeeperUser } from './controllers/housekeepingController.js';
 import mongoose from 'mongoose';
 
 const startServer = async (): Promise<void> => {
   try {
     // 1. Connect to Database
     await connectDatabase();
+    await ensureDefaultHousekeeperUser();
 
     // 2. Initialize Express Application & HTTP/Socket.IO Server
     const app = createApp();

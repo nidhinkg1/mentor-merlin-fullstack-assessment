@@ -1,8 +1,8 @@
 import { Document, Types } from 'mongoose';
 
-export type UserRole = 'guest' | 'staff' | 'admin';
+export type UserRole = 'guest' | 'staff' | 'housekeeper' | 'admin';
 
-export const USER_ROLES: readonly UserRole[] = ['guest', 'staff', 'admin'] as const;
+export const USER_ROLES: readonly UserRole[] = ['guest', 'staff', 'housekeeper', 'admin'] as const;
 
 export interface IUser {
   name: string;

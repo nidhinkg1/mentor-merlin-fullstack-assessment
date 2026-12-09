@@ -34,6 +34,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/housekeeping",
+      "destination": "/index.html"
+    },
+    {
       "source": "/admin/dashboard",
       "destination": "/index.html"
     }

@@ -151,6 +151,8 @@ export const sendTestNotification = async (
         ? '/admin/dashboard'
         : req.user.role === 'staff'
         ? '/staff/dashboard'
+        : req.user.role === 'housekeeper'
+        ? '/housekeeping'
         : '/my-reservations';
 
     const result = await sendPushToUser(req.user.id, {
