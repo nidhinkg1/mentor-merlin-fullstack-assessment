@@ -19,6 +19,22 @@ export const Navbar: React.FC = () => {
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushStatusMsg, setPushStatusMsg] = useState<string | null>(null);
+  const [showOfferDot, setShowOfferDot] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('mm_promo_dot_visible_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const handleOfferDotState = (event: Event) => {
+      const customEvent = event as CustomEvent<{ showDot?: boolean }>;
+      setShowOfferDot(Boolean(customEvent.detail?.showDot));
+    };
+    window.addEventListener('mm:promo-dot-state', handleOfferDotState);
+    return () => window.removeEventListener('mm:promo-dot-state', handleOfferDotState);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -163,7 +179,13 @@ export const Navbar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new CustomEvent('mm:open-promo-modal'))}
+                aria-label={showOfferDot ? 'Offers available — view active promo codes' : 'View offers'}
+                title={showOfferDot ? 'Active promo offers available — click to view' : 'View offers & promo codes'}
                 style={{
+                  position: 'relative',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
                   color: '#B18A52',
                   backgroundColor: '#faf5ed',
                   border: '1px solid #e8dbc5',
@@ -175,7 +197,23 @@ export const Navbar: React.FC = () => {
                   transition: 'all 0.15s ease',
                 }}
               >
-                ★ Offers
+                <span>★ Offers</span>
+                {showOfferDot && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      top: '-3px',
+                      right: '-3px',
+                      width: '10px',
+                      height: '10px',
+                      borderRadius: '999px',
+                      backgroundColor: '#e57367',
+                      border: '2px solid #FFFFFF',
+                      boxShadow: '0 0 0 2px rgba(229, 115, 103, 0.25)',
+                    }}
+                  />
+                )}
               </button>
             )}
 
@@ -582,8 +620,11 @@ export const Navbar: React.FC = () => {
                 closeMobile();
                 window.dispatchEvent(new CustomEvent('mm:open-promo-modal'));
               }}
+              aria-label={showOfferDot ? 'Offers & Promo Codes available — view active offers' : 'Offers & Promo Codes'}
               style={{
-                display: 'block',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
                 textAlign: 'left',
                 padding: '12px 14px',
                 borderRadius: '6px',
@@ -595,7 +636,20 @@ export const Navbar: React.FC = () => {
                 cursor: 'pointer',
               }}
             >
-              ★ Offers & Promo Codes
+              <span>★ Offers & Promo Codes</span>
+              {showOfferDot && (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: '10px',
+                    height: '10px',
+                    borderRadius: '999px',
+                    backgroundColor: '#e57367',
+                    boxShadow: '0 0 0 3px rgba(229, 115, 103, 0.22)',
+                    flexShrink: 0,
+                  }}
+                />
+              )}
             </button>
           )}
 

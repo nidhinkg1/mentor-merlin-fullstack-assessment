@@ -374,17 +374,41 @@ export const PromoOfferModal: React.FC<PromoOfferModalProps> = ({
   );
 };
 
+const PROMO_SEEN_STORAGE_KEY = 'mm_promo_modal_seen_v1';
+const PROMO_DOT_CACHE_KEY = 'mm_promo_dot_visible_v1';
+const GUEST_PROMO_ROUTES = new Set(['/', '/rooms', '/my-reservations', '/messages']);
+
+const hasSeenPromoModal = (): boolean => {
+  try {
+    return localStorage.getItem(PROMO_SEEN_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const markPromoModalSeen = (): void => {
+  try {
+    localStorage.setItem(PROMO_SEEN_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage write errors in restricted browsing modes
+  }
+};
+
 /**
- * Automatically opens PromoOfferModal right after every login (once closed,
- * stays closed for that session until logout/next login) and supports manual
- * 'mm:open-promo-modal' clicks from the Navbar "Offers" button anytime.
+ * Shows PromoOfferModal automatically ONE time for guests (and public visitors
+ * on guest pages), never for staff/admin/housekeeper accounts. Once closed by
+ * the guest, emits a notification dot state for the Navbar "Offers" pill.
  */
 export const GuestPromoWatcher: React.FC = () => {
-  const { user, token } = useAuth();
+  const { user, isLoading } = useAuth();
   const { pathname } = useLocation();
   const [promos, setPromos] = useState<PromoCodeItem[]>([]);
   const [readyToOpen, setReadyToOpen] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const [hasSeen, setHasSeen] = useState<boolean>(() => hasSeenPromoModal());
+
+  const isGuestEligible = !isLoading && (!user || user.role === 'guest');
+  const isGuestRoute = GUEST_PROMO_ROUTES.has(pathname);
 
   const loadPromos = useCallback(async () => {
     try {
@@ -397,20 +421,23 @@ export const GuestPromoWatcher: React.FC = () => {
     }
   }, []);
 
-  // Trigger automatically shortly after every login / fresh session; clear on logout
+  // Only load promos and schedule the single auto-open for guests (never staff/admin/housekeeper)
   useEffect(() => {
-    setIsOpen(false);
-    setReadyToOpen(false);
+    if (isLoading) return undefined;
 
-    if (!user || !token) {
-      sessionStorage.removeItem('mm_promo_shown_token');
+    if (!isGuestEligible) {
+      setIsOpen(false);
+      setReadyToOpen(false);
+      setPromos([]);
       return undefined;
     }
 
     let active = true;
     void loadPromos();
 
-    if (sessionStorage.getItem('mm_promo_shown_token') === token) {
+    if (hasSeenPromoModal()) {
+      setHasSeen(true);
+      setReadyToOpen(false);
       return () => {
         active = false;
       };
@@ -424,21 +451,23 @@ export const GuestPromoWatcher: React.FC = () => {
       active = false;
       window.clearTimeout(timerId);
     };
-  }, [user?.id, token, loadPromos]);
+  }, [isLoading, isGuestEligible, loadPromos]);
 
-  // Open automatically once per login on non-auth pages, deferring if another modal is open
+  // Auto-open exactly once on guest routes, deferring if another modal is active
   useEffect(() => {
-    if (!readyToOpen || !user || !token || promos.length === 0) return undefined;
-    const isAuthRoute = pathname === '/login' || pathname === '/register';
-    if (isAuthRoute) return undefined;
+    if (!readyToOpen || !isGuestEligible || !isGuestRoute || promos.length === 0) {
+      return undefined;
+    }
 
     const tryOpen = () => {
-      if (sessionStorage.getItem('mm_promo_shown_token') === token) {
+      if (hasSeenPromoModal()) {
+        setHasSeen(true);
         setReadyToOpen(false);
         return true;
       }
       if (document.querySelector('[data-active-modal="true"]')) return false;
-      sessionStorage.setItem('mm_promo_shown_token', token);
+      markPromoModalSeen();
+      setHasSeen(true);
       setIsOpen(true);
       setReadyToOpen(false);
       return true;
@@ -450,29 +479,51 @@ export const GuestPromoWatcher: React.FC = () => {
       if (tryOpen()) window.clearInterval(retryId);
     }, 600);
     return () => window.clearInterval(retryId);
-  }, [readyToOpen, user, token, promos.length, pathname]);
+  }, [readyToOpen, isGuestEligible, isGuestRoute, promos.length]);
 
-  // Allow instant on-demand trigger from Navbar "Offers" button
+  // Keep Navbar "Offers" notification dot synchronized after guest closes modal
+  useEffect(() => {
+    const showDot = isGuestEligible && promos.length > 0 && hasSeen && !isOpen;
+    try {
+      sessionStorage.setItem(PROMO_DOT_CACHE_KEY, showDot ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+    window.dispatchEvent(new CustomEvent('mm:promo-dot-state', { detail: { showDot } }));
+  }, [isGuestEligible, promos.length, hasSeen, isOpen]);
+
+  // Allow instant on-demand trigger from Navbar "Offers" button for guests only
   useEffect(() => {
     const handleManualOpen = () => {
+      if (!isGuestEligible) return;
       void loadPromos().then((loaded) => {
         if (loaded.length > 0) setIsOpen(true);
       });
     };
     window.addEventListener('mm:open-promo-modal', handleManualOpen);
     return () => window.removeEventListener('mm:open-promo-modal', handleManualOpen);
-  }, [loadPromos]);
+  }, [isGuestEligible, loadPromos]);
 
   const handleClose = useCallback(() => {
+    markPromoModalSeen();
+    setHasSeen(true);
+    setReadyToOpen(false);
     setIsOpen(false);
   }, []);
 
   const handleClaim = useCallback((code: string) => {
+    markPromoModalSeen();
+    setHasSeen(true);
+    setReadyToOpen(false);
     sessionStorage.setItem('mm_claimed_promo_code', code);
     window.dispatchEvent(new CustomEvent('mm:promo-claimed', { detail: code }));
     void navigator.clipboard?.writeText(code).catch(() => undefined);
     setIsOpen(false);
   }, []);
+
+  if (!isGuestEligible) {
+    return null;
+  }
 
   return (
     <PromoOfferModal
