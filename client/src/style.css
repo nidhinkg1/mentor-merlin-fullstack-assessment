@@ -509,5 +509,37 @@ button:not(:disabled):active {
   }
 }
 
+/* Promo Offer Modal (Screenshot Layout) */
+.promo-modal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 196px;
+  gap: 22px;
+  align-items: stretch;
+  padding: 52px 26px 26px;
+}
+
+.promo-modal-treasure {
+  position: absolute;
+  top: -58px;
+  left: 96px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@media (max-width: 620px) {
+  .promo-modal-grid {
+    grid-template-columns: 1fr;
+    padding: 50px 18px 20px;
+    gap: 16px;
+  }
+  .promo-modal-treasure {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .promo-modal-qr-panel {
+    width: 100% !important;
+  }
+}
+
 
 
