@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext.js';
 import { SocketProvider } from './context/SocketContext.js';
 import { SmoothScrollProvider } from './context/SmoothScrollContext.js';
 import { Navbar } from './components/common/Navbar.js';
+import { Footer } from './components/common/Footer.js';
 import { RouteMetadata } from './components/common/RouteMetadata.js';
 import { StructuredData } from './components/common/StructuredData.js';
 import { GuestPromoWatcher } from './components/guest/PromoOfferModal.js';
@@ -316,6 +317,7 @@ export const App: React.FC = () => {
             {/* Catch-all 404 Not Found page */}
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
+          <Footer />
           </SocketProvider>
         </AuthProvider>
         </SmoothScrollProvider>
