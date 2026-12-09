@@ -48,10 +48,33 @@ export const RoomDiscoveryPage: React.FC = () => {
     () => sessionStorage.getItem('mm_claimed_promo_code') || ''
   );
   const [promoClaimNotice, setPromoClaimNotice] = useState<string | null>(null);
-  const pageRef = useRef<HTMLDivElement | null>(null);
+  const pageRef = useRef<HTMLElement | null>(null);
 
-  // Fallback room photo
+  // Fallback room photo and hero backdrop URL
   const defaultRoomImage = 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80';
+  const heroBackgroundImage = 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1920&q=80';
+
+  // Generate responsive srcSet variants for Unsplash URLs while leaving custom URLs untouched
+  const buildUnsplashSrcSet = (imageUrl: string, widths: readonly number[]): string | undefined => {
+    try {
+      const parsed = new URL(imageUrl);
+      if (!parsed.hostname.endsWith('unsplash.com')) {
+        return undefined;
+      }
+      return widths
+        .map((width) => {
+          const variant = new URL(imageUrl);
+          variant.searchParams.set('w', String(width));
+          if (!variant.searchParams.has('auto')) variant.searchParams.set('auto', 'format');
+          if (!variant.searchParams.has('fit')) variant.searchParams.set('fit', 'crop');
+          if (!variant.searchParams.has('q')) variant.searchParams.set('q', '80');
+          return `${variant.toString()} ${width}w`;
+        })
+        .join(', ');
+    } catch {
+      return undefined;
+    }
+  };
 
   // Load all rooms initially for catalog display
   const fetchAllRooms = useCallback(async () => {
@@ -100,9 +123,10 @@ export const RoomDiscoveryPage: React.FC = () => {
     return () => window.removeEventListener('mm:promo-claimed', onPromoClaimed);
   }, []);
 
-  // Hero and floating search bar entrance
+  // Hero and floating search bar entrance (with safe visible fallback)
   useEffect(() => {
-    return createMotionContext(pageRef, () => {
+    let fallbackTimer: number | undefined;
+    const revertMotion = createMotionContext(pageRef, () => {
       gsap.from('[data-hero-animate]', {
         y: 16,
         opacity: 0,
@@ -141,12 +165,30 @@ export const RoomDiscoveryPage: React.FC = () => {
         },
       });
     });
+
+    fallbackTimer = window.setTimeout(() => {
+      if (!pageRef.current) return;
+      const animatedEls = pageRef.current.querySelectorAll<HTMLElement>(
+        '[data-hero-animate], .search-floating-wrapper'
+      );
+      animatedEls.forEach((el) => {
+        if (parseFloat(window.getComputedStyle(el).opacity) < 0.99) {
+          gsap.set(el, { opacity: 1, y: 0, clearProps: 'transform,opacity' });
+        }
+      });
+    }, 1200);
+
+    return () => {
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      revertMotion();
+    };
   }, []);
 
-  // ScrollTrigger reveal for room cards
+  // ScrollTrigger reveal for room cards (with safe visible fallback)
   useEffect(() => {
     if (loading || searchLoading) return;
-    return createMotionContext(pageRef, () => {
+    let fallbackTimer: number | undefined;
+    const revertMotion = createMotionContext(pageRef, () => {
       const cards = gsap.utils.toArray<HTMLElement>('.room-card-responsive');
       if (cards.length === 0) return;
       gsap.set(cards, { opacity: 0, y: 18 });
@@ -166,6 +208,28 @@ export const RoomDiscoveryPage: React.FC = () => {
       });
       ScrollTrigger.refresh();
     });
+
+    fallbackTimer = window.setTimeout(() => {
+      if (!pageRef.current) return;
+      const cards = pageRef.current.querySelectorAll<HTMLElement>('.room-card-responsive');
+      cards.forEach((card) => {
+        if (parseFloat(window.getComputedStyle(card).opacity) < 0.99) {
+          gsap.to(card, {
+            opacity: 1,
+            y: 0,
+            duration: 0.25,
+            ease: 'power2.out',
+            clearProps: 'transform,opacity',
+            overwrite: 'auto',
+          });
+        }
+      });
+    }, 1200);
+
+    return () => {
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      revertMotion();
+    };
   }, [loading, searchLoading, allRooms.length, searchResults]);
 
   // Execute Availability Search
@@ -230,7 +294,7 @@ export const RoomDiscoveryPage: React.FC = () => {
   };
 
   return (
-    <div ref={pageRef} style={{ backgroundColor: '#F8F7F3', minHeight: 'calc(100vh - 66px)', paddingBottom: '60px' }}>
+    <main ref={pageRef} style={{ backgroundColor: '#F8F7F3', minHeight: 'calc(100vh - 66px)', paddingBottom: '60px' }}>
       {/* AGODA-INSPIRED HERO BANNER WITH REFINED FOREST GREEN TONE */}
       <div
         data-hero-section
@@ -253,12 +317,32 @@ export const RoomDiscoveryPage: React.FC = () => {
           style={{
             position: 'absolute',
             inset: '-15% 0',
-            backgroundImage: `linear-gradient(rgba(41, 76, 58, 0.72), rgba(31, 58, 44, 0.88)), url("https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1920&q=80")`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
             willChange: 'transform',
           }}
-        />
+        >
+          <img
+            src={heroBackgroundImage}
+            srcSet={buildUnsplashSrcSet(heroBackgroundImage, [640, 1200, 1920])}
+            sizes="100vw"
+            alt=""
+            fetchPriority="high"
+            decoding="async"
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              objectPosition: 'center',
+              display: 'block',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              backgroundImage: 'linear-gradient(rgba(41, 76, 58, 0.72), rgba(31, 58, 44, 0.88))',
+            }}
+          />
+        </div>
         <div data-hero-content style={{ position: 'relative', zIndex: 1, maxWidth: '820px', width: '100%' }}>
           <div
             data-hero-animate
@@ -280,16 +364,85 @@ export const RoomDiscoveryPage: React.FC = () => {
             ★ 5-Star Luxury Resort & Residences ★
           </div>
           <h1 data-hero-animate className="hero-title">
-            Mentor Merlin Hotel & Resort
+            Mentor Merlin Hotel &amp; Resort
+            <span
+              style={{
+                display: 'block',
+                fontSize: 'clamp(0.95rem, 1.8vw, 1.2rem)',
+                fontWeight: 600,
+                letterSpacing: '0.01em',
+                color: '#F8F7F3',
+                marginTop: '6px',
+              }}
+            >
+              — Luxury Suites &amp; Direct Reservations
+            </span>
           </h1>
           <p data-hero-animate className="hero-subtitle">
             Guaranteed lowest rates, verified real-time room inventory, and instant reservation confirmation.
           </p>
+          <nav
+            data-hero-animate
+            aria-label="Page sections"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
+              gap: '10px',
+              marginTop: '18px',
+            }}
+          >
+            <a
+              href="#check-availability"
+              style={{
+                padding: '7px 14px',
+                borderRadius: '999px',
+                backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                border: '1px solid rgba(255, 255, 255, 0.32)',
+                color: '#FFFFFF',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                textDecoration: 'none',
+              }}
+            >
+              Check Availability
+            </a>
+            <a
+              href="#rooms-suites"
+              style={{
+                padding: '7px 14px',
+                borderRadius: '999px',
+                backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                border: '1px solid rgba(255, 255, 255, 0.32)',
+                color: '#FFFFFF',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                textDecoration: 'none',
+              }}
+            >
+              Rooms &amp; Suites
+            </a>
+            <a
+              href="#booking-faq"
+              style={{
+                padding: '7px 14px',
+                borderRadius: '999px',
+                backgroundColor: 'rgba(177, 138, 82, 0.25)',
+                border: '1px solid rgba(177, 138, 82, 0.6)',
+                color: '#F8F7F3',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                textDecoration: 'none',
+              }}
+            >
+              Booking FAQ &amp; Policies
+            </a>
+          </nav>
         </div>
       </div>
 
       {/* PROMINENT HORIZONTAL AGODA SEARCH BAR (FLOATING OVER HERO) */}
-      <div className="search-floating-wrapper">
+      <section id="check-availability" aria-labelledby="availability-search-heading" className="search-floating-wrapper">
         <div
           style={{
             backgroundColor: '#FFFFFF',
@@ -299,6 +452,18 @@ export const RoomDiscoveryPage: React.FC = () => {
             padding: '20px 24px',
           }}
         >
+          <h2
+            id="availability-search-heading"
+            style={{
+              fontSize: '0.875rem',
+              fontWeight: 800,
+              color: '#294C3A',
+              margin: '0 0 14px',
+              letterSpacing: '-0.01em',
+            }}
+          >
+            Check Room Availability &amp; Rates
+          </h2>
           <form onSubmit={handleSearch}>
             <div className="search-form-grid">
               <div>
@@ -435,10 +600,10 @@ export const RoomDiscoveryPage: React.FC = () => {
             </div>
           </form>
         </div>
-      </div>
+      </section>
 
       {/* MAIN CONTAINER */}
-      <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 20px' }}>
+      <section id="rooms-suites" aria-labelledby="rooms-section-heading" style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 20px' }}>
         {promoClaimNotice && (
           <div
             style={{
@@ -476,7 +641,7 @@ export const RoomDiscoveryPage: React.FC = () => {
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
               <div>
-                <h2 style={{ fontSize: '1.375rem', fontWeight: 800, color: '#292D2B', margin: 0, letterSpacing: '-0.02em' }}>
+                <h2 id="rooms-section-heading" style={{ fontSize: '1.375rem', fontWeight: 800, color: '#292D2B', margin: 0, letterSpacing: '-0.02em' }}>
                   Available Rooms ({searchResults.length})
                 </h2>
                 <p style={{ color: '#737873', fontSize: '0.8125rem', margin: '4px 0 0' }}>
@@ -515,7 +680,9 @@ export const RoomDiscoveryPage: React.FC = () => {
               />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                {searchResults.map((item) => (
+                {searchResults.map((item, index) => {
+                  const roomImgSrc = item.roomType.imageUrl || defaultRoomImage;
+                  return (
                   <div
                     key={item.roomType._id}
                     className="room-card-responsive"
@@ -523,9 +690,13 @@ export const RoomDiscoveryPage: React.FC = () => {
                     {/* Left: Real Room Photo */}
                     <div className="room-card-photo-col">
                       <img
-                        src={item.roomType.imageUrl || defaultRoomImage}
-                        alt={item.roomType.name}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        src={roomImgSrc}
+                        srcSet={buildUnsplashSrcSet(roomImgSrc, [400, 800])}
+                        sizes="(max-width: 960px) 100vw, 320px"
+                        alt={`${item.roomType.name} accommodation for up to ${item.roomType.capacity} ${item.roomType.capacity === 1 ? 'guest' : 'guests'}`}
+                        loading={index < 2 ? 'eager' : 'lazy'}
+                        decoding="async"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                       />
                       <span
                         style={{
@@ -627,7 +798,7 @@ export const RoomDiscoveryPage: React.FC = () => {
                           </span>
                         ) : (
                           <span style={{ color: '#294C3A', fontSize: '0.75rem', fontWeight: 600 }}>
-                            ✓ Free cancellation before check-in date
+                            ✓ Eligible for cancellation prior to check-in
                           </span>
                         )}
                       </div>
@@ -675,24 +846,41 @@ export const RoomDiscoveryPage: React.FC = () => {
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         ) : (
           /* ALL ROOMS CATALOG VIEW */
           <div>
-            <div style={{ marginBottom: '24px' }}>
-              <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#292D2B', margin: 0, letterSpacing: '-0.025em' }}>
-                Accommodations & Luxury Suites
-              </h2>
-              <p style={{ color: '#737873', fontSize: '0.875rem', marginTop: '4px' }}>
-                Select your travel dates in the search bar above to lock in real-time availability and guaranteed rates.
-              </p>
+            <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '12px' }}>
+              <div>
+                <h2 id="rooms-section-heading" style={{ fontSize: '1.5rem', fontWeight: 800, color: '#292D2B', margin: 0, letterSpacing: '-0.025em' }}>
+                  Accommodations & Luxury Suites
+                </h2>
+                <p style={{ color: '#737873', fontSize: '0.875rem', marginTop: '4px' }}>
+                  Select your travel dates in the search bar above to lock in real-time availability and guaranteed rates.
+                </p>
+              </div>
+              <a
+                href="#booking-faq"
+                style={{
+                  color: '#294C3A',
+                  fontSize: '0.8125rem',
+                  fontWeight: 700,
+                  textDecoration: 'underline',
+                  textUnderlineOffset: '3px',
+                }}
+              >
+                Booking Rules &amp; FAQ ↓
+              </a>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '24px' }}>
-              {allRooms.map((room) => (
+              {allRooms.map((room, index) => {
+                const roomImgSrc = room.imageUrl || defaultRoomImage;
+                return (
                 <div
                   key={room._id}
                   style={{
@@ -707,9 +895,13 @@ export const RoomDiscoveryPage: React.FC = () => {
                 >
                   <div style={{ height: '210px', position: 'relative', overflow: 'hidden' }}>
                     <img
-                      src={room.imageUrl || defaultRoomImage}
-                      alt={room.name}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      src={roomImgSrc}
+                      srcSet={buildUnsplashSrcSet(roomImgSrc, [400, 800])}
+                      sizes="(max-width: 768px) 100vw, (max-width: 1120px) 50vw, 380px"
+                      alt={`${room.name} accommodation for up to ${room.capacity} ${room.capacity === 1 ? 'guest' : 'guests'}`}
+                      loading={index < 2 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                     />
                     <div
                       style={{
@@ -780,7 +972,7 @@ export const RoomDiscoveryPage: React.FC = () => {
 
                       {room.facilities && (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '16px' }}>
-                          {room.facilities.slice(0, 4).map((fac, idx) => (
+                          {room.facilities.map((fac, idx) => (
                             <span
                               key={idx}
                               style={{
@@ -820,11 +1012,209 @@ export const RoomDiscoveryPage: React.FC = () => {
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
-      </div>
+      </section>
+
+      {/* CRAWLABLE BOOKING INFORMATION & FAQ SECTION */}
+      <section
+        id="booking-faq"
+        aria-labelledby="booking-faq-heading"
+        style={{
+          maxWidth: '1200px',
+          margin: '48px auto 0',
+          padding: '0 20px',
+        }}
+      >
+        <div
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: '10px',
+            border: '1px solid #E7E6E0',
+            boxShadow: '0 2px 6px rgba(41, 45, 43, 0.04)',
+            padding: '28px 24px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
+            <div>
+              <h2
+                id="booking-faq-heading"
+                style={{
+                  fontSize: '1.375rem',
+                  fontWeight: 800,
+                  color: '#292D2B',
+                  margin: 0,
+                  letterSpacing: '-0.02em',
+                }}
+              >
+                Booking Information &amp; Frequently Asked Questions
+              </h2>
+              <p style={{ color: '#737873', fontSize: '0.875rem', marginTop: '4px' }}>
+                Clear details on availability checks, direct reservation confirmation, stay limits, room capacity, and cancellation rules.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
+              <a
+                href="#check-availability"
+                style={{
+                  color: '#294C3A',
+                  fontSize: '0.8125rem',
+                  fontWeight: 700,
+                  textDecoration: 'underline',
+                  textUnderlineOffset: '3px',
+                }}
+              >
+                ↑ Check Availability
+              </a>
+              <a
+                href="#rooms-suites"
+                style={{
+                  color: '#294C3A',
+                  fontSize: '0.8125rem',
+                  fontWeight: 700,
+                  textDecoration: 'underline',
+                  textUnderlineOffset: '3px',
+                }}
+              >
+                ↑ Browse Rooms
+              </a>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '14px' }}>
+            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
+                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
+                  1. How can guests check room availability?
+                </h3>
+              </summary>
+              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
+                Select a check-in date (today or later), a check-out date after check-in, the number of guests, and the number of rooms in the availability search bar, then click Search Available Rooms to view real-time room inventory and USD ($) stay totals.
+              </p>
+            </details>
+
+            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
+                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
+                  2. How can guests book a room?
+                </h3>
+              </summary>
+              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
+                Visitors can browse rooms and search dates without an account. Selecting Reserve Suite opens the reservation form where you choose room count, guest count, optional special requests, and optional promo codes. Signing in with a registered account is required before confirming the booking.
+              </p>
+            </details>
+
+            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
+                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
+                  3. When is a reservation confirmed?
+                </h3>
+              </summary>
+              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
+                Reservations are confirmed immediately upon submitting the booking form once server-side availability and capacity checks pass. Each confirmed booking receives a unique reservation reference code (MM-YYYY format) in My Reservations.
+              </p>
+            </details>
+
+            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
+                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
+                  4. What is the maximum booking duration?
+                </h3>
+              </summary>
+              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
+                Reservations through the online booking system support stays from a minimum of 1 night up to a maximum of 30 nights per reservation.
+              </p>
+            </details>
+
+            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
+                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
+                  5. How many guests can stay in each room type?
+                </h3>
+              </summary>
+              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
+                Total permitted occupancy equals each room type&apos;s maximum guest capacity multiplied by the number of rooms booked.
+                {allRooms.length > 0 && (
+                  <>
+                    {' '}Current active room capacities:{' '}
+                    {allRooms.map((r) => `${r.name} (up to ${r.capacity} ${r.capacity === 1 ? 'guest' : 'guests'})`).join('; ')}.
+                  </>
+                )}
+              </p>
+            </details>
+
+            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
+                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
+                  6. What facilities are available in each room?
+                </h3>
+              </summary>
+              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
+                In-room facilities vary by accommodation category and are listed in full on every room card above.
+                {allRooms.length > 0 && (
+                  <>
+                    {' '}
+                    {allRooms
+                      .map((r) =>
+                        r.facilities && r.facilities.length > 0
+                          ? `${r.name}: ${r.facilities.join(', ')}`
+                          : `${r.name}: listed on room card`
+                      )
+                      .join(' · ')}.
+                  </>
+                )}
+              </p>
+            </details>
+
+            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
+                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
+                  7. Can guests cancel a reservation?
+                </h3>
+              </summary>
+              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
+                Yes. Signed-in guests can cancel their own Pending or Confirmed reservations from My Reservations unless the reservation is already Cancelled, Checked-in, or Checked-out. Cancelling releases the reserved room inventory.
+              </p>
+            </details>
+
+            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
+                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
+                  8. Are online payments and refunds supported?
+                </h3>
+              </summary>
+              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
+                Online card payment processing and automated refund transactions are not currently supported in this booking portal. Stay totals are calculated in USD ($) and stored on your reservation confirmation record.
+              </p>
+            </details>
+
+            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
+                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
+                  9. Can guests modify an existing reservation?
+                </h3>
+              </summary>
+              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
+                Modifying dates or room counts on an existing reservation is not currently supported. To update your stay, cancel an eligible Pending or Confirmed booking in My Reservations and create a new reservation.
+              </p>
+            </details>
+
+            <details open style={{ border: '1px solid #E7E6E0', borderRadius: '8px', backgroundColor: '#F8F7F3', padding: '14px 16px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#294C3A' }}>
+                <h3 style={{ display: 'inline', fontSize: '0.9375rem', fontWeight: 700, color: '#294C3A', margin: 0 }}>
+                  10. How can guests use promotional offers?
+                </h3>
+              </summary>
+              <p style={{ color: '#4B504D', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '8px' }}>
+                When promotional offers are active, guests can view them via the Offers button in the navigation bar or inside the reservation modal, then enter or select an active code in the Promo or VIP Code field before confirming. Discounts are validated against active offer rules including minimum nights, minimum stay subtotal, validity window, and redemption limits.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
 
       {/* AGODA-STYLE BOOKING DRAWER / MODAL */}
       <BookingModal
@@ -847,7 +1237,7 @@ export const RoomDiscoveryPage: React.FC = () => {
         isOpen={Boolean(reviewsModalRoom)}
         onClose={() => setReviewsModalRoom(null)}
       />
-    </div>
+    </main>
   );
 };
 

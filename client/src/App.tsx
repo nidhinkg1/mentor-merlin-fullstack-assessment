@@ -5,6 +5,8 @@ import { AuthProvider, useAuth } from './context/AuthContext.js';
 import { SocketProvider } from './context/SocketContext.js';
 import { SmoothScrollProvider } from './context/SmoothScrollContext.js';
 import { Navbar } from './components/common/Navbar.js';
+import { RouteMetadata } from './components/common/RouteMetadata.js';
+import { StructuredData } from './components/common/StructuredData.js';
 import { GuestPromoWatcher } from './components/guest/PromoOfferModal.js';
 import { LoginPage } from './pages/auth/LoginPage.js';
 import { RegisterPage } from './pages/auth/RegisterPage.js';
@@ -13,6 +15,7 @@ import { MyReservationsPage } from './pages/guest/MyReservationsPage.js';
 import { StaffDashboardPage } from './pages/staff/StaffDashboardPage.js';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage.js';
 import { MessagesPage } from './pages/messages/MessagesPage.js';
+import { NotFoundPage } from './pages/NotFoundPage.js';
 import { LoadingSpinner } from './components/common/Feedback.js';
 
 // Route guard requiring authenticated admin
@@ -30,9 +33,9 @@ const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   if (user.role !== 'admin') {
     return (
       <div style={{ maxWidth: '600px', margin: '60px auto', textAlign: 'center', padding: '36px', backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #E7E6E0', boxShadow: '0 4px 16px rgba(41, 45, 43, 0.05)', fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
-        <h2 style={{ fontSize: '1.375rem', fontWeight: 800, color: '#991b1b', margin: '0 0 10px' }}>
+        <h1 style={{ fontSize: '1.375rem', fontWeight: 800, color: '#991b1b', margin: '0 0 10px' }}>
           Access Restricted: Hotel Administration Only
-        </h2>
+        </h1>
         <p style={{ color: '#737873', fontSize: '0.875rem', lineHeight: 1.5, margin: '0 0 24px' }}>
           This console is reserved exclusively for System Administrators. Your active account role ({user.role}) does not have administrative privileges.
         </p>
@@ -106,9 +109,9 @@ const StaffRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   if (user.role !== 'staff' && user.role !== 'admin') {
     return (
       <div style={{ maxWidth: '600px', margin: '60px auto', textAlign: 'center', padding: '36px', backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #E7E6E0', boxShadow: '0 4px 16px rgba(41, 45, 43, 0.05)', fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
-        <h2 style={{ fontSize: '1.375rem', fontWeight: 800, color: '#991b1b', margin: '0 0 10px' }}>
+        <h1 style={{ fontSize: '1.375rem', fontWeight: 800, color: '#991b1b', margin: '0 0 10px' }}>
           Access Restricted: Staff Operations Only
-        </h2>
+        </h1>
         <p style={{ color: '#737873', fontSize: '0.875rem', lineHeight: 1.5, margin: '0 0 24px' }}>
           The Front Desk Operations Dashboard is reserved exclusively for hotel staff and management. Your account is currently signed in as a Guest.
         </p>
@@ -171,6 +174,8 @@ export const App: React.FC = () => {
       <MotionConfig reducedMotion="user">
         <SmoothScrollProvider>
         <AuthProvider>
+          <RouteMetadata />
+          <StructuredData />
           <SocketProvider>
           <Navbar />
           <GuestPromoWatcher />
@@ -221,8 +226,8 @@ export const App: React.FC = () => {
             />
             <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
 
-            {/* Catch-all fallback */}
-            <Route path="*" element={<Navigate to="/" replace />} />
+            {/* Catch-all 404 Not Found page */}
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
           </SocketProvider>
         </AuthProvider>

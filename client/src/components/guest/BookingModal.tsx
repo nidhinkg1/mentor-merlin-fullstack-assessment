@@ -395,7 +395,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <div style={{ display: 'flex', gap: '14px', alignItems: 'center', marginBottom: '16px', padding: '10px', backgroundColor: '#F8F7F3', borderRadius: '6px', border: '1px solid #E7E6E0' }}>
                   <img
                     src={room.imageUrl}
-                    alt={room.name}
+                    alt={`${room.name} room preview for up to ${room.capacity} ${room.capacity === 1 ? 'guest' : 'guests'}`}
+                    width={80}
+                    height={60}
+                    decoding="async"
                     style={{ width: '80px', height: '60px', objectFit: 'cover', borderRadius: '4px' }}
                   />
                   <div>

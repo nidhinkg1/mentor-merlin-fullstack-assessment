@@ -78,10 +78,10 @@ export const LoginPage: React.FC = () => {
               marginBottom: '4px',
             }}
           >
-            Hotel Management System
+            Mentor Merlin Hotel &amp; Resort
           </span>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#294C3A', margin: '0 0 6px', letterSpacing: '-0.02em' }}>
-            Mentor Merlin
+            Sign In
           </h1>
           <p style={{ color: '#737873', fontSize: '0.875rem', margin: 0 }}>
             Sign in to access guest reservations, front desk, or administration
