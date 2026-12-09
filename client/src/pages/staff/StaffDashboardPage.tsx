@@ -950,7 +950,6 @@ export const StaffDashboardPage: React.FC = () => {
                   const dirtyOrInspectingUnits = getVacantTurnoverUnitsForCategory(categoryId);
                   const outOfOrderUnits = getOutOfOrderUnitsForCategory(categoryId);
                   const occupiedUnits = getOccupiedUnitsForCategory(categoryId);
-                  const isAlreadyCheckedIn = checkInTargetRes.status === 'Checked-in';
 
                   return (
                     <div style={{ marginBottom: '18px' }}>
@@ -983,8 +982,8 @@ export const StaffDashboardPage: React.FC = () => {
                               </option>
                             ))
                           ) : (
-                            <option disabled value="__none_clean__">
-                              No Vacant &amp; Clean rooms right now
+                            <option disabled value="">
+                              No Vacant &amp; Clean rooms available
                             </option>
                           )}
                         </optgroup>
@@ -1018,33 +1017,21 @@ export const StaffDashboardPage: React.FC = () => {
                             ))}
                           </optgroup>
                         )}
-
-                        {!isAlreadyCheckedIn && (
-                          <optgroup label="Skip Assignment">
-                            <option value="">Skip room number for now (Assign unit later)</option>
-                          </optgroup>
-                        )}
                       </select>
 
                       {cleanUnits.length === 0 && (
                         <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '10px 12px', borderRadius: '6px', fontSize: '0.8125rem', fontWeight: 600, marginTop: '10px' }}>
                           No Vacant &amp; Clean rooms in {checkInTargetRes.roomTypeId?.name}.
                           {dirtyOrInspectingUnits.length > 0
-                            ? ` ${dirtyOrInspectingUnits.length} vacant room(s) need cleaning in Housekeeping first.`
-                            : ' Mark a vacant room Clean in Housekeeping & Rooms.'}
-                        </div>
-                      )}
-
-                      {!isAlreadyCheckedIn && selectedUnitId === '' && (
-                        <div style={{ backgroundColor: '#faf5ed', border: '1px solid #e8dbc5', color: '#92400e', padding: '9px 12px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 600, marginTop: '10px' }}>
-                          Tip: Checking in without selecting a unit will mark the guest Checked-in, and you can click &ldquo;Assign Unit&rdquo; anytime afterward.
+                            ? ` ${dirtyOrInspectingUnits.length} vacant room(s) need cleaning in Housekeeping before check-in.`
+                            : ' Please prepare or sync a room unit in Housekeeping & Rooms first.'}
                         </div>
                       )}
                     </div>
                   );
                 })()}
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     onClick={() => setCheckInTargetRes(null)}
@@ -1053,31 +1040,35 @@ export const StaffDashboardPage: React.FC = () => {
                   >
                     Cancel
                   </button>
+                  {getCleanUnitsForCategory(checkInTargetRes.roomTypeId?._id).length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCheckInTargetRes(null);
+                        setActiveTab('housekeeping');
+                      }}
+                      style={{ padding: '8px 14px', backgroundColor: '#F8F7F3', color: '#294C3A', border: '1px solid #294C3A', borderRadius: '6px', fontWeight: 700, fontSize: '0.875rem', cursor: 'pointer' }}
+                    >
+                      Open Housekeeping &amp; Rooms
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() =>
                       checkInTargetRes.status === 'Checked-in'
                         ? handleAssignUnitOnly(checkInTargetRes._id, selectedUnitId)
-                        : handleStatusTransition(checkInTargetRes._id, 'Checked-in', selectedUnitId || undefined)
+                        : handleStatusTransition(checkInTargetRes._id, 'Checked-in', selectedUnitId)
                     }
-                    disabled={
-                      actionLoadingId === checkInTargetRes._id ||
-                      (checkInTargetRes.status === 'Checked-in' && !selectedUnitId)
-                    }
+                    disabled={actionLoadingId === checkInTargetRes._id || !selectedUnitId}
                     style={{
                       padding: '8px 18px',
-                      backgroundColor:
-                        checkInTargetRes.status === 'Checked-in' && !selectedUnitId ? '#d4d2c9' : '#294C3A',
+                      backgroundColor: !selectedUnitId ? '#d4d2c9' : '#294C3A',
                       color: '#FFFFFF',
                       border: 'none',
                       borderRadius: '6px',
                       fontWeight: 700,
                       fontSize: '0.875rem',
-                      cursor:
-                        actionLoadingId === checkInTargetRes._id ||
-                        (checkInTargetRes.status === 'Checked-in' && !selectedUnitId)
-                          ? 'not-allowed'
-                          : 'pointer',
+                      cursor: actionLoadingId === checkInTargetRes._id || !selectedUnitId ? 'not-allowed' : 'pointer',
                     }}
                   >
                     {actionLoadingId === checkInTargetRes._id
