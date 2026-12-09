@@ -60,6 +60,7 @@ export const HousekeepingBoard: React.FC = () => {
 
   // Room filters
   const [statusFilter, setStatusFilter] = useState<string>('');
+  const [occupancyFilter, setOccupancyFilter] = useState<'all' | 'vacant' | 'occupied'>('all');
   const [roomTypeFilter, setRoomTypeFilter] = useState<string>('');
   const [crewFilter, setCrewFilter] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -333,6 +334,13 @@ export const HousekeepingBoard: React.FC = () => {
 
   const openMaintCount = summary.openMaintenanceCount ?? tickets.filter((t) => t.status !== 'Resolved').length;
   const lowStockCount = summary.lowStockSuppliesCount ?? supplies.filter((s) => s.quantity <= s.minThreshold).length;
+  const occupiedCount = summary.occupied ?? units.filter((u) => Boolean(u.currentReservationId)).length;
+  const vacantCount = Math.max(0, summary.totalUnits - occupiedCount);
+  const displayedUnits = units.filter((u) => {
+    if (occupancyFilter === 'vacant') return !u.currentReservationId;
+    if (occupancyFilter === 'occupied') return Boolean(u.currentReservationId);
+    return true;
+  });
 
   return (
     <div>
@@ -353,6 +361,9 @@ export const HousekeepingBoard: React.FC = () => {
           </h2>
           <p style={{ color: '#737873', fontSize: '0.875rem', margin: '4px 0 0' }}>
             Coordinate room turnover, crew assignments, maintenance work orders, and housekeeping stock.
+            <span style={{ color: '#294C3A', fontWeight: 700, marginLeft: '8px' }}>
+              • {vacantCount} Vacant · {occupiedCount} Occupied
+            </span>
             {summary.urgent > 0 && (
               <span style={{ color: '#b91c1c', fontWeight: 700, marginLeft: '8px' }}>
                 • {summary.urgent} Urgent Turnover{summary.urgent > 1 ? 's' : ''}
@@ -487,6 +498,17 @@ export const HousekeepingBoard: React.FC = () => {
           >
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', flex: 1 }}>
               <select
+                value={occupancyFilter}
+                onChange={(e) => setOccupancyFilter(e.target.value as 'all' | 'vacant' | 'occupied')}
+                aria-label="Filter by room occupancy"
+                style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #E7E6E0', fontSize: '0.875rem', minWidth: '170px' }}
+              >
+                <option value="all">All Occupancy ({units.length})</option>
+                <option value="vacant">Vacant Only ({units.filter((u) => !u.currentReservationId).length})</option>
+                <option value="occupied">Occupied Only ({units.filter((u) => Boolean(u.currentReservationId)).length})</option>
+              </select>
+
+              <select
                 value={roomTypeFilter}
                 onChange={(e) => setRoomTypeFilter(e.target.value)}
                 style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #E7E6E0', fontSize: '0.875rem', minWidth: '190px' }}
@@ -548,13 +570,14 @@ export const HousekeepingBoard: React.FC = () => {
 
           {loading ? (
             <LoadingSpinner message="Loading live housekeeping & readiness units..." />
-          ) : units.length === 0 ? (
+          ) : displayedUnits.length === 0 ? (
             <EmptyState
               title="No room units match your filters"
               description="Clear filters or sync units from active hotel room inventory."
               actionLabel="Clear Filters"
               onAction={() => {
                 setStatusFilter('');
+                setOccupancyFilter('all');
                 setRoomTypeFilter('');
                 setCrewFilter('');
                 setSearchQuery('');
@@ -562,8 +585,11 @@ export const HousekeepingBoard: React.FC = () => {
             />
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '16px' }}>
-              {units.map((unit) => {
+              {displayedUnits.map((unit) => {
                 const meta = STATUS_META[unit.status];
+                const isOccupied = Boolean(unit.currentReservationId);
+                const readinessLabel =
+                  isOccupied && unit.status === 'Clean' ? 'Clean (In Use)' : meta.label;
                 const isSelected = selectedIds.includes(unit._id);
                 const isBusy = updatingId === unit._id;
                 const doneChecks = unit.checklist
@@ -603,26 +629,42 @@ export const HousekeepingBoard: React.FC = () => {
                           </div>
                         </label>
 
-                        <span
-                          style={{
-                            backgroundColor: meta.bg,
-                            color: meta.color,
-                            border: `1px solid ${meta.border}`,
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            padding: '3px 9px',
-                            borderRadius: '999px',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {meta.label}
-                        </span>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '5px' }}>
+                          <span
+                            style={{
+                              backgroundColor: isOccupied ? '#eff6ff' : '#f0f4f1',
+                              color: isOccupied ? '#1d4ed8' : '#294C3A',
+                              border: `1px solid ${isOccupied ? '#bfdbfe' : '#c8d8ce'}`,
+                              fontSize: '0.6875rem',
+                              fontWeight: 700,
+                              padding: '3px 8px',
+                              borderRadius: '999px',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {isOccupied ? 'Occupied' : 'Vacant'}
+                          </span>
+                          <span
+                            style={{
+                              backgroundColor: meta.bg,
+                              color: meta.color,
+                              border: `1px solid ${meta.border}`,
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              padding: '3px 9px',
+                              borderRadius: '999px',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {readinessLabel}
+                          </span>
+                        </div>
                       </div>
 
                       <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                         {unit.currentReservationId && (
                           <span style={{ backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', fontSize: '0.6875rem', fontWeight: 700, padding: '2px 7px', borderRadius: '4px' }}>
-                            Occupied: {unit.currentReservationId.reservationReference}
+                            Guest Stay: {unit.currentReservationId.reservationReference}
                           </span>
                         )}
                         {unit.priority === 'Urgent Turnover' && (
