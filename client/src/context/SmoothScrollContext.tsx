@@ -7,12 +7,14 @@ interface SmoothScrollContextType {
   stopScroll: () => void;
   startScroll: () => void;
   scrollToTop: () => void;
+  scrollToTarget: (target: string | HTMLElement, offset?: number) => void;
 }
 
 const SmoothScrollContext = createContext<SmoothScrollContextType>({
   stopScroll: () => {},
   startScroll: () => {},
   scrollToTop: () => {},
+  scrollToTarget: () => {},
 });
 
 export const SmoothScrollProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -109,8 +111,20 @@ export const SmoothScrollProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   }, []);
 
+  const scrollToTarget = useCallback((target: string | HTMLElement, offset = -82) => {
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(target, { offset, duration: 1.05 });
+      return;
+    }
+    const el = typeof target === 'string' ? document.querySelector<HTMLElement>(target) : target;
+    if (el) {
+      const top = el.getBoundingClientRect().top + window.scrollY + offset;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }
+  }, []);
+
   return (
-    <SmoothScrollContext.Provider value={{ stopScroll, startScroll, scrollToTop }}>
+    <SmoothScrollContext.Provider value={{ stopScroll, startScroll, scrollToTop, scrollToTarget }}>
       {/* Sleek Scroll Progress Bar */}
       <div
         ref={progressBarRef}

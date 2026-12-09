@@ -541,55 +541,61 @@ button:not(:disabled):active {
   }
 }
 
-/* Booking FAQ Split Accordion */
+/* Booking FAQ Split Accordion (Motion + GSAP + Lenis) */
 .faq-split-layout {
   display: grid;
-  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
-  gap: 32px;
+  grid-template-columns: minmax(270px, 355px) minmax(0, 1fr);
+  gap: 36px;
   align-items: start;
+}
+
+.faq-sticky-aside {
+  position: sticky;
+  top: 88px;
 }
 
 .faq-accordion-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .faq-accordion-item {
+  position: relative;
+  overflow: hidden;
   border: 1px solid #E7E6E0;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: #F8F7F3;
-  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .faq-accordion-item:hover {
-  border-color: #d0cec4;
-}
-
-.faq-accordion-item[open] {
-  background-color: #FFFFFF;
   border-color: #c8d8ce;
-  box-shadow: 0 4px 12px rgba(41, 76, 58, 0.06);
 }
 
-.faq-accordion-summary {
-  list-style: none;
-  cursor: pointer;
-  padding: 15px 18px;
+.faq-accordion-item[data-open='true'] {
+  background-color: #FFFFFF;
+  border-color: #b7cec0;
+  box-shadow: 0 8px 20px rgba(41, 76, 58, 0.08);
+}
+
+.faq-accordion-trigger {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 16px 18px 16px 22px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  user-select: none;
-}
-
-.faq-accordion-summary::-webkit-details-marker {
-  display: none;
+  cursor: pointer;
+  text-align: left;
 }
 
 .faq-accordion-chevron {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
   background-color: #FFFFFF;
   border: 1px solid #E7E6E0;
@@ -598,28 +604,33 @@ button:not(:disabled):active {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
-.faq-accordion-item[open] .faq-accordion-chevron {
-  transform: rotate(180deg);
+.faq-accordion-item[data-open='true'] .faq-accordion-chevron {
   background-color: #294C3A;
   border-color: #294C3A;
   color: #FFFFFF;
 }
 
 .faq-accordion-body {
-  padding: 0 18px 16px;
+  padding: 2px 20px 18px 60px;
   color: #4B504D;
   font-size: 0.875rem;
-  line-height: 1.65;
+  line-height: 1.68;
   margin: 0;
 }
 
 @media (max-width: 900px) {
   .faq-split-layout {
     grid-template-columns: 1fr;
-    gap: 20px;
+    gap: 22px;
+  }
+  .faq-sticky-aside {
+    position: static;
+  }
+  .faq-accordion-body {
+    padding: 0 18px 16px 18px;
   }
 }
 

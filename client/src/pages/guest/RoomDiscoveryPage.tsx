@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { motion } from 'motion/react';
 import type { RoomType, AvailableRoomResult, AvailabilitySearchResponse, Reservation, RoomRatingSummary } from '../../types/index.js';
 import { api, ApiError } from '../../services/api.js';
 import { LoadingSpinner, ErrorMessage, EmptyState } from '../../components/common/Feedback.js';
 import { BookingModal } from '../../components/guest/BookingModal.js';
 import { RoomReviewsModal } from '../../components/guest/RoomReviewsModal.js';
+import { useSmoothScroll } from '../../context/SmoothScrollContext.js';
 import { gsap, ScrollTrigger, createMotionContext } from '../../utils/motion.js';
 
 export const RoomDiscoveryPage: React.FC = () => {
@@ -48,7 +50,30 @@ export const RoomDiscoveryPage: React.FC = () => {
     () => sessionStorage.getItem('mm_claimed_promo_code') || ''
   );
   const [promoClaimNotice, setPromoClaimNotice] = useState<string | null>(null);
+  const [openFaqSet, setOpenFaqSet] = useState<Set<number>>(() => new Set([0]));
   const pageRef = useRef<HTMLElement | null>(null);
+  const { scrollToTarget } = useSmoothScroll();
+
+  const toggleFaqItem = (index: number) => {
+    setOpenFaqSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) {
+        next.delete(index);
+      } else {
+        next.add(index);
+      }
+      return next;
+    });
+  };
+
+  const toggleAllFaqs = () => {
+    setOpenFaqSet((prev) => (prev.size === 7 ? new Set() : new Set([0, 1, 2, 3, 4, 5, 6])));
+  };
+
+  const handleLenisAnchorClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
+    e.preventDefault();
+    scrollToTarget(targetId, -84);
+  };
 
   // Fallback room photo and hero backdrop URL
   const defaultRoomImage = 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80';
@@ -232,6 +257,61 @@ export const RoomDiscoveryPage: React.FC = () => {
     };
   }, [loading, searchLoading, allRooms.length, searchResults]);
 
+  // GSAP ScrollTrigger entrance for FAQ Concierge Guide and 7 accordion items (with visible fallback)
+  useEffect(() => {
+    let fallbackTimer: number | undefined;
+    const revertMotion = createMotionContext(pageRef, () => {
+      const faqAside = pageRef.current?.querySelector<HTMLElement>('.faq-gsap-aside');
+      const faqItems = gsap.utils.toArray<HTMLElement>('.faq-gsap-item');
+      if (faqAside) {
+        gsap.from(faqAside, {
+          y: 18,
+          opacity: 0,
+          duration: 0.45,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: '#booking-faq',
+            start: 'top 88%',
+            once: true,
+          },
+        });
+      }
+      if (faqItems.length > 0) {
+        gsap.set(faqItems, { opacity: 0, y: 16 });
+        ScrollTrigger.batch(faqItems, {
+          start: 'top 92%',
+          once: true,
+          onEnter: (batch) => {
+            gsap.to(batch, {
+              opacity: 1,
+              y: 0,
+              duration: 0.42,
+              stagger: 0.06,
+              ease: 'power3.out',
+              clearProps: 'transform,opacity',
+            });
+          },
+        });
+      }
+    });
+
+    fallbackTimer = window.setTimeout(() => {
+      if (!pageRef.current) return;
+      const els = pageRef.current.querySelectorAll<HTMLElement>('.faq-gsap-aside, .faq-gsap-item');
+      els.forEach((el) => {
+        if (parseFloat(window.getComputedStyle(el).opacity) < 0.99) {
+          gsap.set(el, { opacity: 1, y: 0, clearProps: 'transform,opacity' });
+        }
+      });
+    }, 1200);
+
+    return () => {
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      revertMotion();
+    };
+  }, []);
+
   // Execute Availability Search
   const handleSearch = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -394,6 +474,7 @@ export const RoomDiscoveryPage: React.FC = () => {
           >
             <a
               href="#check-availability"
+              onClick={(e) => handleLenisAnchorClick(e, '#check-availability')}
               style={{
                 padding: '7px 14px',
                 borderRadius: '999px',
@@ -409,6 +490,7 @@ export const RoomDiscoveryPage: React.FC = () => {
             </a>
             <a
               href="#rooms-suites"
+              onClick={(e) => handleLenisAnchorClick(e, '#rooms-suites')}
               style={{
                 padding: '7px 14px',
                 borderRadius: '999px',
@@ -424,6 +506,7 @@ export const RoomDiscoveryPage: React.FC = () => {
             </a>
             <a
               href="#booking-faq"
+              onClick={(e) => handleLenisAnchorClick(e, '#booking-faq')}
               style={{
                 padding: '7px 14px',
                 borderRadius: '999px',
@@ -865,6 +948,7 @@ export const RoomDiscoveryPage: React.FC = () => {
               </div>
               <a
                 href="#booking-faq"
+                onClick={(e) => handleLenisAnchorClick(e, '#booking-faq')}
                 style={{
                   color: '#294C3A',
                   fontSize: '0.8125rem',
@@ -1019,7 +1103,7 @@ export const RoomDiscoveryPage: React.FC = () => {
         )}
       </section>
 
-      {/* CRAWLABLE BOOKING INFORMATION & FAQ SECTION */}
+      {/* CRAWLABLE BOOKING INFORMATION & FAQ SECTION (GSAP + LENIS + MOTION) */}
       <section
         id="booking-faq"
         aria-labelledby="booking-faq-heading"
@@ -1032,51 +1116,89 @@ export const RoomDiscoveryPage: React.FC = () => {
         <div
           className="faq-split-layout"
           style={{
-            backgroundColor: '#FFFFFF',
-            borderRadius: '12px',
+            background: 'linear-gradient(135deg, #FFFFFF 0%, #fcfbf8 100%)',
+            borderRadius: '14px',
             border: '1px solid #E7E6E0',
-            boxShadow: '0 2px 8px rgba(41, 45, 43, 0.04)',
-            padding: '32px 28px',
+            boxShadow: '0 10px 30px -8px rgba(41, 76, 58, 0.08)',
+            padding: '34px 30px',
           }}
         >
-          {/* Left Column: Section Heading, Overview & Quick Navigation */}
-          <div>
-            <div
+          {/* Left Sticky Column: Editorial Concierge Guide */}
+          <div className="faq-sticky-aside faq-gsap-aside">
+            <span
               style={{
-                fontSize: '0.6875rem',
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.09em',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '4px 10px',
+                borderRadius: '999px',
+                backgroundColor: '#faf5ed',
+                border: '1px solid #e8dbc5',
                 color: '#B18A52',
-                marginBottom: '6px',
+                fontSize: '0.6875rem',
+                fontWeight: 800,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                marginBottom: '12px',
               }}
             >
-              Guest Help &amp; Policies
-            </div>
+              ★ Concierge &amp; Booking Guide
+            </span>
             <h2
               id="booking-faq-heading"
               style={{
-                fontSize: '1.45rem',
+                fontSize: '1.5rem',
                 fontWeight: 800,
                 color: '#292D2B',
                 margin: 0,
-                lineHeight: 1.25,
-                letterSpacing: '-0.02em',
+                lineHeight: 1.24,
+                letterSpacing: '-0.025em',
               }}
             >
               Booking Information &amp; Frequently Asked Questions
             </h2>
-            <p style={{ color: '#737873', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '10px', marginBottom: '18px' }}>
-              Everything you need to know about checking real-time availability, instant confirmation, room occupancy, facilities, and cancellation rules.
+            <p style={{ color: '#737873', fontSize: '0.875rem', lineHeight: 1.65, marginTop: '10px', marginBottom: '18px' }}>
+              Explore instant room availability checks, confirmation codes, occupancy rules, facilities, and cancellation policies.
             </p>
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+
+            {/* Key Policy Highlights */}
+            <div
+              style={{
+                display: 'grid',
+                gap: '8px',
+                padding: '14px 16px',
+                borderRadius: '10px',
+                backgroundColor: '#F8F7F3',
+                border: '1px solid #E7E6E0',
+                marginBottom: '18px',
+                fontSize: '0.8125rem',
+                color: '#292D2B',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ color: '#737873' }}>Stay Duration</span>
+                <strong style={{ color: '#294C3A' }}>1 – 30 Nights</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ color: '#737873' }}>Booking Reference</span>
+                <strong style={{ color: '#294C3A' }}>Instant MM-YYYY</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ color: '#737873' }}>Active Categories</span>
+                <strong style={{ color: '#294C3A' }}>{allRooms.length > 0 ? allRooms.length : 4} Room Types</strong>
+              </div>
+            </div>
+
+            {/* Lenis Smooth Scroll Links + Expand/Collapse Control */}
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <a
                 href="#check-availability"
+                onClick={(e) => handleLenisAnchorClick(e, '#check-availability')}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  padding: '7px 13px',
-                  borderRadius: '6px',
+                  padding: '7px 12px',
+                  borderRadius: '7px',
                   backgroundColor: '#f0f4f1',
                   border: '1px solid #d0ded5',
                   color: '#294C3A',
@@ -1085,15 +1207,16 @@ export const RoomDiscoveryPage: React.FC = () => {
                   textDecoration: 'none',
                 }}
               >
-                ↑ Check Availability
+                ↑ Availability
               </a>
               <a
                 href="#rooms-suites"
+                onClick={(e) => handleLenisAnchorClick(e, '#rooms-suites')}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  padding: '7px 13px',
-                  borderRadius: '6px',
+                  padding: '7px 12px',
+                  borderRadius: '7px',
                   backgroundColor: '#F8F7F3',
                   border: '1px solid #E7E6E0',
                   color: '#292D2B',
@@ -1102,35 +1225,52 @@ export const RoomDiscoveryPage: React.FC = () => {
                   textDecoration: 'none',
                 }}
               >
-                ↑ Browse Rooms
+                ↑ Rooms
               </a>
+              <button
+                type="button"
+                onClick={toggleAllFaqs}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  padding: '7px 12px',
+                  borderRadius: '7px',
+                  backgroundColor: '#faf5ed',
+                  border: '1px solid #e8dbc5',
+                  color: '#9c7642',
+                  fontSize: '0.8125rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {openFaqSet.size === 7 ? 'Collapse All' : 'Expand All (7)'}
+              </button>
             </div>
           </div>
 
-          {/* Right Column: Clean 7-Item Vertical Accordion */}
+          {/* Right Column: Motion Animated 7-Item Vertical Accordion */}
           <div className="faq-accordion-list">
             {[
               {
-                num: '1',
+                num: '01',
                 question: 'How can guests check room availability & rates?',
-                defaultOpen: true,
                 answer:
                   'Select a check-in date (today or later), a check-out date after check-in, the number of guests, and the number of rooms in the availability search bar, then click Search Available Rooms to view real-time room inventory and USD ($) stay totals.',
               },
               {
-                num: '2',
+                num: '02',
                 question: 'How do guests book a room and when is it confirmed?',
                 answer:
                   'Visitors can browse rooms and search dates without an account. Selecting Reserve Suite opens the reservation form where you choose room count, guest count, optional special requests, and eligible promo codes. Signing in with a registered account is required before submitting; reservations are confirmed immediately once server-side availability and capacity checks pass, with a unique reservation code (MM-YYYY format) shown in My Reservations.',
               },
               {
-                num: '3',
+                num: '03',
                 question: 'What is the minimum and maximum booking duration?',
                 answer:
                   'Reservations through the online booking system support stays from a minimum of 1 night up to a maximum of 30 nights per reservation.',
               },
               {
-                num: '4',
+                num: '04',
                 question: 'How many guests can stay in each room type?',
                 answer: `Total permitted occupancy equals each room type's maximum guest capacity multiplied by the number of rooms booked.${
                   allRooms.length > 0
@@ -1141,7 +1281,7 @@ export const RoomDiscoveryPage: React.FC = () => {
                 }`,
               },
               {
-                num: '5',
+                num: '05',
                 question: 'What facilities are available in each room?',
                 answer: `In-room facilities vary by accommodation category and are listed in full on every room card above.${
                   allRooms.length > 0
@@ -1156,66 +1296,120 @@ export const RoomDiscoveryPage: React.FC = () => {
                 }`,
               },
               {
-                num: '6',
+                num: '06',
                 question: 'Can guests cancel or modify an existing reservation?',
                 answer:
                   'Signed-in guests can cancel their own Pending or Confirmed reservations from My Reservations unless the reservation is already Cancelled, Checked-in, or Checked-out, which releases the reserved room inventory. Modifying dates or room counts directly on an existing booking is not currently supported—to update your stay, cancel an eligible booking and create a new reservation.',
               },
               {
-                num: '7',
+                num: '07',
                 question: 'How do payments, refunds, and promotional offers work?',
                 answer:
                   'Online card payment processing and automated refund transactions are not currently supported in this booking portal; stay totals are calculated in USD ($) and stored on your confirmation record. Signed-in guests can view active offers via the Offers button in the navigation bar or enter an eligible Promo or VIP Code inside the reservation modal before confirming, validated against stay rules such as minimum nights, minimum subtotal, validity window, and redemption limits.',
               },
-            ].map((item) => (
-              <details
-                key={item.num}
-                className="faq-accordion-item"
-                open={item.defaultOpen}
-              >
-                <summary className="faq-accordion-summary">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                    <span
+            ].map((item, idx) => {
+              const isOpen = openFaqSet.has(idx);
+              const panelId = `faq-answer-${idx + 1}`;
+              return (
+                <motion.div
+                  key={item.num}
+                  className="faq-accordion-item faq-gsap-item"
+                  data-open={isOpen ? 'true' : 'false'}
+                  whileHover={{ y: -1 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                >
+                  {/* Animated Emerald-Gold Active Accent Bar */}
+                  <motion.span
+                    aria-hidden="true"
+                    initial={false}
+                    animate={{
+                      scaleY: isOpen ? 1 : 0,
+                      opacity: isOpen ? 1 : 0,
+                    }}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      top: '10px',
+                      bottom: '10px',
+                      width: '4px',
+                      borderRadius: '0 4px 4px 0',
+                      background: 'linear-gradient(180deg, #294C3A 0%, #B18A52 100%)',
+                      transformOrigin: 'top center',
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    className="faq-accordion-trigger"
+                    aria-expanded={isOpen}
+                    aria-controls={panelId}
+                    onClick={() => toggleFaqItem(idx)}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          minWidth: '28px',
+                          height: '28px',
+                          borderRadius: '7px',
+                          backgroundColor: isOpen ? '#294C3A' : '#f0f4f1',
+                          color: isOpen ? '#FFFFFF' : '#294C3A',
+                          fontSize: '0.75rem',
+                          fontWeight: 800,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          transition: 'background-color 0.2s ease, color 0.2s ease',
+                        }}
+                      >
+                        {item.num}
+                      </span>
+                      <h3
+                        style={{
+                          fontSize: '0.95rem',
+                          fontWeight: 700,
+                          color: '#292D2B',
+                          margin: 0,
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        {item.question}
+                      </h3>
+                    </div>
+
+                    <motion.span
+                      className="faq-accordion-chevron"
                       aria-hidden="true"
-                      style={{
-                        width: '26px',
-                        height: '26px',
-                        borderRadius: '6px',
-                        backgroundColor: '#f0f4f1',
-                        color: '#294C3A',
-                        fontSize: '0.75rem',
-                        fontWeight: 800,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
+                      animate={{ rotate: isOpen ? 180 : 0 }}
+                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                     >
-                      {item.num}
-                    </span>
-                    <h3
-                      style={{
-                        fontSize: '0.95rem',
-                        fontWeight: 700,
-                        color: '#292D2B',
-                        margin: 0,
-                        lineHeight: 1.4,
-                      }}
-                    >
-                      {item.question}
-                    </h3>
-                  </div>
-                  <span className="faq-accordion-chevron" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="6 9 12 15 18 9" />
-                    </svg>
-                  </span>
-                </summary>
-                <p className="faq-accordion-body">
-                  {item.answer}
-                </p>
-              </details>
-            ))}
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </motion.span>
+                  </button>
+
+                  {/* Smooth Height + Opacity Reveal (always kept in DOM for SEO crawlability) */}
+                  <motion.div
+                    id={panelId}
+                    initial={false}
+                    animate={{
+                      height: isOpen ? 'auto' : 0,
+                      opacity: isOpen ? 1 : 0,
+                    }}
+                    transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                    onAnimationComplete={() => ScrollTrigger.refresh()}
+                    style={{ overflow: 'hidden' }}
+                  >
+                    <p className="faq-accordion-body">
+                      {item.answer}
+                    </p>
+                  </motion.div>
+                </motion.div>
+              );
+            })}
           </div>
         </div>
       </section>
